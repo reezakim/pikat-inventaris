@@ -6,7 +6,9 @@
 namespace Pikat\TambahWaktu;
 
 use Pikat\Database;
+use Pikat\Email;
 use Pikat\Gagal;
+use Pikat\Pemeriksa;
 use Pikat\Pinjaman;
 use Pikat\Teks;
 use Pikat\Waktu;
@@ -35,7 +37,7 @@ function minta( int $pinjaman_id, int $peminjam_id, string $tenggat, string $ala
 	$tenggat = Pinjaman\tenggat_sah( $tenggat );
 	$alasan  = Teks\wajib( $alasan, __( 'Alasan', 'pikat-pinjam-alat' ), 255 );
 
-	return Pinjaman\urus(
+	$id = Pinjaman\urus(
 		$pinjaman_id,
 		array( 'disiapkan', 'dipinjam', 'hilang', 'diterima', 'selesai', 'dibatalkan' ),
 		static function ( object $pinjaman ) use ( $tenggat, $alasan ): int {
@@ -61,6 +63,8 @@ function minta( int $pinjaman_id, int $peminjam_id, string $tenggat, string $ala
 			return $id;
 		}
 	);
+	Email\waktu_diminta( $id );
+	return $id;
 }
 
 /** Pinjaman ini kalau memang milik orangnya. */
@@ -94,7 +98,7 @@ function setujui( int $id, string $tenggat ): void {
 		$id,
 		static function ( object $pinjaman ) use ( $id, $tenggat ): array {
 			pastikan_lebih_lama( $tenggat, $pinjaman );
-			Database\perbarui( 'pinjaman', array( 'tenggat' => $tenggat ), array( 'id' => $pinjaman->id ) );
+			Database\perbarui( 'pinjaman', array( 'tenggat' => $tenggat ) + Pemeriksa\tandai_pendek( $tenggat ), array( 'id' => $pinjaman->id ) );
 			Database\catat(
 				'setujui_waktu',
 				'tambah_waktu',
@@ -147,6 +151,7 @@ function putuskan( int $id, callable $kerja ): void {
 			tutup( $id, $kerja( $pinjaman ) );
 		}
 	);
+	Email\waktu_diputuskan( $id );
 }
 
 /**

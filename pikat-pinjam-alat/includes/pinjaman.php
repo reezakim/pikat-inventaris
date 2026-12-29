@@ -7,6 +7,7 @@ namespace Pikat\Pinjaman;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Pemeriksa;
 use Pikat\Pengajuan;
 use Pikat\Peminjam;
 use Pikat\Status;
@@ -73,7 +74,7 @@ function serahkan( array $isian ): int {
 
 			$id = Database\sisip(
 				'pinjaman',
-				$data + array(
+				$data + Pemeriksa\tandai_pendek( $data['tenggat'] ) + array(
 					'unit_id'            => $unit_id,
 					// Kunci unik: selama terisi, database menolak pinjaman kedua untuk unit ini (A-10).
 					'kunci_unit_id'      => $unit_id,
@@ -148,7 +149,7 @@ function ubah_tenggat( int $id, string $isian ): void {
 		$id,
 		'dipinjam',
 		static function ( object $pinjaman ) use ( $tenggat ): void {
-			Database\perbarui( 'pinjaman', array( 'tenggat' => $tenggat ), array( 'id' => $pinjaman->id ) );
+			Database\perbarui( 'pinjaman', array( 'tenggat' => $tenggat ) + Pemeriksa\tandai_pendek( $tenggat ), array( 'id' => $pinjaman->id ) );
 			TambahWaktu\gugurkan( (int) $pinjaman->id );
 			Database\catat(
 				'ubah_tenggat',

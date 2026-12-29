@@ -6,6 +6,7 @@
 namespace Pikat\Tes;
 
 use Pikat\Database;
+use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Pengaturan;
 
@@ -42,6 +43,32 @@ final class Opsi {
 	}
 }
 
+/** Tidak ada email yang benar-benar dikirim selama tes. Semuanya berhenti di sini. */
+final class Surat {
+	/** @var array[] Isi wp_mail(), ditambah dalam_transaksi. */
+	public static array $semua         = array();
+	public static bool $sampai         = true;
+	public static ?\Throwable $lempar = null;
+
+	public static function tangkap( $batal, array $isi ): bool {
+		global $wpdb;
+		$isi['ke']              = array_values( (array) $isi['to'] );
+		$isi['dalam_transaksi'] = '1' === $wpdb->get_var( 'SELECT @@in_transaction' );
+		self::$semua[]          = $isi;
+		if ( self::$lempar ) {
+			throw self::$lempar;
+		}
+		return self::$sampai;
+	}
+
+	/** Mengosongkan kotaknya, lalu mengembalikan isinya. */
+	public static function ambil(): array {
+		$isi         = self::$semua;
+		self::$semua = array();
+		return $isi;
+	}
+}
+
 /** @param array $isi Nama opsi => nilainya, hanya selama tes yang sedang berjalan. */
 function atur_opsi( array $isi ): void {
 	Opsi::$isi = array_merge( Opsi::$isi, $isi );
@@ -50,6 +77,7 @@ function atur_opsi( array $isi ): void {
 function siapkan(): void {
 	global $wpdb;
 	Opsi::alihkan();
+	add_filter( 'pre_wp_mail', array( Surat::class, 'tangkap' ), 1, 2 );
 	$wpdb->prefix = 'tes_';
 	$wpdb->suppress_errors( true );
 	hapus_tabel_tes();
@@ -63,6 +91,8 @@ function bereskan( string $prefix_asli ): void {
 		return;
 	}
 	hapus_tabel_tes();
+	// Titipannya ada di tabel opsi asli.
+	delete_transient( Email\nama_jeda() );
 	$wpdb->prefix = $prefix_asli;
 	$wpdb->suppress_errors( false );
 }
@@ -85,6 +115,10 @@ function tes( string $nama, callable $isi ): void {
 	}
 	Hasil::$terakhir = $nama;
 	Opsi::$isi       = Pengaturan\BAWAAN;
+	Surat::$semua    = array();
+	Surat::$sampai   = true;
+	Surat::$lempar   = null;
+	delete_transient( Email\nama_jeda() );
 	try {
 		$isi();
 		++Hasil::$lulus;
@@ -328,7 +362,7 @@ function laporkan(): void {
 /** Isian form Pengaturan yang sah. Kotak yang tidak dicentang tidak dikirim browser. */
 function isian_pengaturan( array $ganti = array() ): array {
 	return array_filter(
-		array_merge( array( 'batas_per_jenis' => '5', 'tahan_tanggungan' => '1', 'sanksi_jam' => '0' ), $ganti ),
+		array_merge( array( 'batas_per_jenis' => '5', 'tahan_tanggungan' => '1', 'sanksi_jam' => '0', 'kirim_email' => '1', 'ingatkan_jam' => '24' ), $ganti ),
 		static fn( $n ) => null !== $n
 	);
 }

@@ -20,9 +20,13 @@ const BAWAAN = array(
 	'pikat_tahan_tanggungan' => 1,
 	// Dalam jam. 0 berarti tidak ada sanksi (W-6).
 	'pikat_sanksi_jam'       => 0,
+	'pikat_kirim_email'      => 1,
+	// Dalam jam sebelum tenggat. 0 berarti tidak ada pengingat (N-1).
+	'pikat_ingatkan_jam'     => 24,
 );
 
-const MAKS_SANKSI = 720;
+const MAKS_SANKSI   = 720;
+const MAKS_INGATKAN = 168;
 
 function nilai( string $opsi ): int {
 	return (int) get_option( $opsi, BAWAAN[ $opsi ] );
@@ -36,13 +40,15 @@ function batas_per_jenis(): int {
 /**
  * Semuanya diperiksa dulu, supaya satu isian yang salah tidak menyimpan sebagian.
  *
- * @param array $isian batas_per_jenis dan sanksi_jam sebagai teks, tahan_tanggungan sebagai bool.
+ * @param array $isian batas_per_jenis, sanksi_jam, dan ingatkan_jam sebagai teks, tahan_tanggungan dan kirim_email sebagai bool.
  */
 function simpan( array $isian ): void {
 	$baru = array(
 		OPSI_BATAS               => angka( $isian['batas_per_jenis'], __( 'Batas unit per jenis', 'pikat-pinjam-alat' ), 1, Jenis\MAKS_PER_ORANG ),
 		'pikat_tahan_tanggungan' => (int) $isian['tahan_tanggungan'],
 		'pikat_sanksi_jam'       => angka( $isian['sanksi_jam'], __( 'Lama sanksi', 'pikat-pinjam-alat' ), 0, MAKS_SANKSI ),
+		'pikat_kirim_email'      => (int) $isian['kirim_email'],
+		'pikat_ingatkan_jam'     => angka( $isian['ingatkan_jam'], __( 'Jarak pengingat', 'pikat-pinjam-alat' ), 0, MAKS_INGATKAN ),
 	);
 	$beda = array_filter( $baru, static fn( int $n, string $opsi ) => nilai( $opsi ) !== $n, ARRAY_FILTER_USE_BOTH );
 	foreach ( $beda as $opsi => $n ) {

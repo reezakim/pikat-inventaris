@@ -271,6 +271,8 @@ tes( 'Pembaruan dari versi 7 menandai yang sudah terlambat, supaya tidak dibanji
 	$belum   = pinjaman_milik( orang_lain(), 'Router 05' );
 	$kembali = pinjaman_telat( array(), 'Router 06' );
 	terima( $kembali, LENGKAP );
+	// Kolom ini belum ada di versi 7, sedangkan menyerahkan sekarang bisa mengisinya.
+	$wpdb->query( $wpdb->prepare( 'UPDATE %i SET diingatkan_untuk = NULL', Database\tabel( 'pinjaman' ) ) );
 	$lama = isi_tabel( 'pinjaman' );
 	$wpdb->query( $wpdb->prepare( 'DROP TABLE %i, %i', Database\tabel( 'tambah_waktu' ), Database\tabel( 'sanksi' ) ) );
 	$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP COLUMN diingatkan_untuk, DROP COLUMN ditegur_untuk, DROP COLUMN dilepas_pada, DROP COLUMN dilepas_oleh, DROP COLUMN alasan_dilepas', Database\tabel( 'pinjaman' ) ) );

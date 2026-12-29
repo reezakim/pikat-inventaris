@@ -132,7 +132,6 @@ function penyerahan_boleh_kosong(): bool {
 	return 'YES' === ( $boleh['diserahkan_pada'] ?? '' ) && 'YES' === ( $boleh['diserahkan_oleh'] ?? '' );
 }
 
-/** Kolomnya ikut dicek, karena pembaruan plugin sering hanya menambah kolom di tabel lama. */
 /**
  * Pinjaman yang sudah terlambat sebelum ada email tidak dikirimi lagi. Tanpa ini, pemeriksa
  * yang pertama akan mengirimi semuanya sekaligus. Petugas menagihnya lewat tindak lanjut.
@@ -142,6 +141,7 @@ function anggap_sudah_ditegur(): void {
 	tulis( static fn() => $wpdb->query( $wpdb->prepare( "UPDATE %i SET ditegur_untuk = tenggat WHERE status = 'dipinjam' AND tenggat < %s AND ditegur_untuk IS NULL", tabel( 'pinjaman' ), current_time( 'mysql', true ) ) ) );
 }
 
+/** Kolomnya ikut dicek, karena pembaruan plugin sering hanya menambah kolom di tabel lama. */
 function struktur_lengkap(): bool {
 	global $wpdb;
 	foreach ( struktur() as $nama => $sql ) {

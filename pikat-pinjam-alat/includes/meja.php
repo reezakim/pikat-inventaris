@@ -14,3 +14,14 @@ defined( 'ABSPATH' ) || exit;
 function jumlah_menunggu(): int {
 	return Pengajuan\jumlah_menunggu() + TambahWaktu\jumlah_menunggu();
 }
+
+/**
+ * Heartbeat adalah permintaan berkala bawaan WordPress. Siapa pun yang login bisa
+ * mengirimnya, jadi hak aksesnya dicek lagi di sini dan yang dijawab hanya jumlahnya.
+ */
+function jawab_detak( array $jawaban, array $kiriman ): array {
+	if ( isset( $kiriman['pikat_meja'] ) && current_user_can( 'pikat_kelola' ) ) {
+		$jawaban['pikat_meja'] = jumlah_menunggu();
+	}
+	return $jawaban;
+}

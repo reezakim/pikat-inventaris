@@ -6,6 +6,7 @@
 namespace Pikat\Akun;
 
 use Pikat\Database;
+use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Halaman;
 use Pikat\Peminjam;
@@ -89,8 +90,14 @@ function kirim_tautan( int $user_id ): bool {
 	add_action( 'wp_mail_failed', $gagal );
 	try {
 		wp_new_user_notification( $user_id, null, 'user' );
+	} catch ( \Throwable $e ) {
+		// Sebagian plugin SMTP melempar exception, padahal akunnya sudah tersimpan.
+		$terkirim = false;
 	} finally {
 		remove_action( 'wp_mail_failed', $gagal );
+	}
+	if ( ! $terkirim ) {
+		Email\catat_gagal( 'akun', $user_id );
 	}
 	return $terkirim;
 }

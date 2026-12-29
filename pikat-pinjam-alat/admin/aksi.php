@@ -9,6 +9,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Akun;
+use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Halaman;
 use Pikat\Jenis;
@@ -71,6 +72,7 @@ function daftar_aksi(): array {
 		'pikat_periksa'            => __NAMESPACE__ . '\\tangani_periksa',
 		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
 		'pikat_simpan_pengaturan'  => __NAMESPACE__ . '\\tangani_simpan_pengaturan',
+		'pikat_email_percobaan'    => __NAMESPACE__ . '\\tangani_email_percobaan',
 	);
 }
 
@@ -253,6 +255,8 @@ function tangani_simpan_pengaturan(): void {
 		'batas_per_jenis'  => kiriman_teks( 'batas_per_jenis' ),
 		'tahan_tanggungan' => '1' === kiriman_teks( 'tahan_tanggungan' ),
 		'sanksi_jam'       => kiriman_teks( 'sanksi_jam' ),
+		'kirim_email'      => '1' === kiriman_teks( 'kirim_email' ),
+		'ingatkan_jam'     => kiriman_teks( 'ingatkan_jam' ),
 	);
 	$menu  = admin_url( 'admin.php?page=pikat' );
 	selesaikan(
@@ -264,6 +268,20 @@ function tangani_simpan_pengaturan(): void {
 		$menu,
 		$menu,
 		$isian
+	);
+}
+
+function tangani_email_percobaan(): void {
+	pastikan_boleh( 'pikat_email_percobaan', 'manage_options' );
+	$menu = admin_url( 'admin.php?page=pikat' );
+	selesaikan(
+		'pikat_email_percobaan',
+		static function (): string {
+			Email\percobaan();
+			return __( 'Email diserahkan ke server. Cek kotak masukmu.', 'pikat-pinjam-alat' );
+		},
+		$menu,
+		$menu
 	);
 }
 

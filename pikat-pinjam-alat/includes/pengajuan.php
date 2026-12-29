@@ -6,9 +6,11 @@
 namespace Pikat\Pengajuan;
 
 use Pikat\Database;
+use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Jenis;
 use Pikat\Penahanan;
+use Pikat\Pemeriksa;
 use Pikat\Peminjam;
 use Pikat\Pinjaman;
 use Pikat\Teks;
@@ -45,7 +47,7 @@ function ajukan( int $peminjam_id, array $isian ): int {
 		'tenggat_diminta' => Pinjaman\tenggat_sah( $isian['tenggat'] ),
 	);
 
-	return Database\transaksi(
+	$id = Database\transaksi(
 		static function () use ( $peminjam_id, $jumlah, $data ): int {
 			// Dikunci dulu baru dihitung, supaya dua pengajuan bersamaan tidak sama-sama lolos batas (J-5).
 			$orang = Peminjam\kunci_aktif( $peminjam_id );
@@ -75,6 +77,8 @@ function ajukan( int $peminjam_id, array $isian ): int {
 			return $id;
 		}
 	);
+	Email\pengajuan_baru( $id );
+	return $id;
 }
 
 function periksa_batas( object $jenis, int $diminta, int $dipegang ): void {
@@ -228,6 +232,7 @@ function setujui( int $id, array $unit_id, string $tenggat ): void {
 			Database\catat( 'setujui', 'pengajuan', $id, array( 'unit_id' => $unit_id ) );
 		}
 	);
+	Email\pengajuan_diputuskan( $id );
 }
 
 function tolak( int $id, string $alasan ): void {
@@ -238,6 +243,7 @@ function tolak( int $id, string $alasan ): void {
 			Database\catat( 'tolak', 'pengajuan', $id );
 		}
 	);
+	Email\pengajuan_diputuskan( $id );
 }
 
 /**
@@ -267,7 +273,7 @@ function serahkan( int $id, array $dibawa, string $tenggat ): void {
 					'tenggat'         => $tenggat,
 					'diserahkan_pada' => Waktu\sekarang(),
 					'diserahkan_oleh' => get_current_user_id(),
-				)
+				) + Pemeriksa\tandai_pendek( $tenggat )
 			);
 			Pinjaman\catat_dibawa( (int) $pinjaman->id, (int) $pinjaman->unit_id, $barang );
 			tambah_diserahkan( (int) $pinjaman->pengajuan_isi_id, 1 );

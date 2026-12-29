@@ -29,6 +29,14 @@ services:
     volumes:
       - wp:/var/www/html
       - ./pikat-pinjam-alat:/var/www/html/wp-content/plugins/pikat-pinjam-alat
+      # Mengarahkan semua email ke mailpit. Hanya untuk pengembangan, tidak ikut dirilis.
+      - ./dev:/var/www/html/wp-content/mu-plugins:ro
+
+  # Penampung email palsu. Tidak ada email yang keluar dari mesin ini, semuanya dibaca di http://127.0.0.1:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
 
   cli:
     image: wordpress:cli-php8.3
@@ -44,6 +52,8 @@ services:
     volumes:
       - wp:/var/www/html
       - ./pikat-pinjam-alat:/var/www/html/wp-content/plugins/pikat-pinjam-alat
+      # Mengarahkan semua email ke mailpit. Hanya untuk pengembangan, tidak ikut dirilis.
+      - ./dev:/var/www/html/wp-content/mu-plugins:ro
 
 volumes:
   db:

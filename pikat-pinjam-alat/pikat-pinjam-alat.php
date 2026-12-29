@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       PIKAT Pinjam Alat
  * Description:       Mencatat siapa membawa alat apa, kembali di mana, dan kelengkapannya masih utuh atau tidak.
- * Version:           0.11.0
+ * Version:           0.12.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * License:           GPLv2 or later
@@ -14,7 +14,7 @@ namespace Pikat;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIKAT_VERSI', '0.11.0' );
+define( 'PIKAT_VERSI', '0.12.0' );
 define( 'PIKAT_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/gagal.php';
@@ -36,12 +36,15 @@ require_once __DIR__ . '/includes/penahanan.php';
 require_once __DIR__ . '/includes/pengaturan.php';
 require_once __DIR__ . '/includes/pengajuan.php';
 require_once __DIR__ . '/includes/meja.php';
+require_once __DIR__ . '/includes/email.php';
+require_once __DIR__ . '/includes/pemeriksa.php';
 require_once __DIR__ . '/includes/halaman.php';
 require_once __DIR__ . '/includes/masuk.php';
 require_once __DIR__ . '/includes/akun.php';
 require_once __DIR__ . '/includes/pemasangan.php';
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\Pemasangan\\aktifkan' );
+register_deactivation_hook( __FILE__, __NAMESPACE__ . '\\Pemeriksa\\lepas_jadwal' );
 add_action( 'plugins_loaded', __NAMESPACE__ . '\\Database\\perbarui_struktur' );
 
 add_action( 'init', __NAMESPACE__ . '\\Halaman\\siapkan', 20 );
@@ -54,6 +57,11 @@ add_action( 'admin_page_access_denied', __NAMESPACE__ . '\\Akun\\alihkan_dari_da
 add_filter( 'show_admin_bar', __NAMESPACE__ . '\\Akun\\bilah_admin' );
 add_action( 'deleted_user', __NAMESPACE__ . '\\Akun\\lepas' );
 add_filter( 'pre_handle_404', __NAMESPACE__ . '\\Akun\\sembunyikan_arsip', 10, 2 );
+
+add_action( 'init', __NAMESPACE__ . '\\Pemeriksa\\jadwalkan' );
+// Di luar is_admin(), karena WP-Cron tidak berjalan di dashboard.
+add_action( Pemeriksa\HOOK, __NAMESPACE__ . '\\Pemeriksa\\jalankan' );
+add_filter( 'heartbeat_received', __NAMESPACE__ . '\\Meja\\jawab_detak', 10, 2 );
 
 if ( is_admin() ) {
 	Halaman\muat_kode_halaman();

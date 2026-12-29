@@ -116,6 +116,7 @@ function daftarkan_aset(): void {
 	foreach ( array( 'serahkan', 'foto', 'barang' ) as $skrip ) {
 		wp_register_script( 'pikat-' . $skrip, plugins_url( "assets/$skrip.js", PIKAT_FILE ), array(), PIKAT_VERSI, true );
 	}
+	wp_register_script( 'pikat-angka', plugins_url( 'assets/angka.js', PIKAT_FILE ), array( 'heartbeat' ), PIKAT_VERSI, true );
 }
 
 /** @return string[] */
@@ -123,13 +124,14 @@ function skrip_sekarang(): array {
 	if ( 'boleh' !== keadaan( bagian_sekarang() ) ) {
 		return array();
 	}
-	return array(
+	$halaman = array(
 		'serahkan'     => array( 'pikat-serahkan' ),
 		'tambah-jenis' => array( 'pikat-foto', 'pikat-barang' ),
 		'ubah-jenis'   => array( 'pikat-foto', 'pikat-barang' ),
 		'tambah'       => array( 'pikat-barang' ),
 		'ubah'         => array( 'pikat-barang' ),
 	)[ Admin\kata_alamat( 'tampil' ) ] ?? array();
+	return current_user_can( 'pikat_kelola' ) ? array( ...$halaman, 'pikat-angka' ) : $halaman;
 }
 
 function tampilkan_situs(): void {

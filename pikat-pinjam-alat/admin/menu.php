@@ -113,8 +113,29 @@ function tampilkan_form_pengaturan(): void {
 					<p class="description" id="pikat-sanksi-bantuan"><?php esc_html_e( 'Setelah mengembalikan unit yang terlambat, peminjam golongan Anggota belum bisa mengajukan selama ini. Isi 0 untuk tanpa sanksi. Mengubahnya tidak mengubah sanksi yang sudah berjalan.', 'pikat-pinjam-alat' ); ?></p>
 				</td>
 			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Email', 'pikat-pinjam-alat' ); ?></th>
+				<td>
+					<label><input type="checkbox" name="kirim_email" value="1" aria-describedby="pikat-email-bantuan" <?php checked( $lama['kirim_email'] ?? (bool) Pengaturan\nilai( 'pikat_kirim_email' ) ); ?>> <?php esc_html_e( 'Kirim email ke petugas dan peminjam', 'pikat-pinjam-alat' ); ?></label>
+					<p class="description" id="pikat-email-bantuan"><?php esc_html_e( 'Petugas dikirimi saat ada pengajuan atau permintaan tambah waktu, tanpa nama peminjamnya. Peminjam dikirimi saat disetujui, ditolak, tenggatnya mendekat, dan tenggatnya lewat. Email kata sandi untuk akun baru tetap dikirim walaupun ini dimatikan.', 'pikat-pinjam-alat' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="pikat-ingatkan"><?php esc_html_e( 'Jarak pengingat (jam)', 'pikat-pinjam-alat' ); ?></label></th>
+				<td>
+					<input type="number" class="small-text" id="pikat-ingatkan" name="ingatkan_jam" min="0" max="<?php echo (int) Pengaturan\MAKS_INGATKAN; ?>" required aria-describedby="pikat-ingatkan-bantuan" value="<?php echo esc_attr( $lama['ingatkan_jam'] ?? (string) Pengaturan\nilai( 'pikat_ingatkan_jam' ) ); ?>">
+					<p class="description" id="pikat-ingatkan-bantuan"><?php esc_html_e( 'Peminjam diingatkan sekian jam sebelum tenggat. Isi 0 untuk tanpa pengingat. Tenggat diperiksa tiap jam, tapi WordPress hanya memeriksanya saat ada yang membuka situs. Jadi emailnya bisa telat. Status Terlambat tidak pernah telat, karena selalu dihitung saat halamannya dibuka.', 'pikat-pinjam-alat' ); ?></p>
+				</td>
+			</tr>
 		</table>
 		<p><button type="submit" class="button"><?php esc_html_e( 'Simpan pengaturan', 'pikat-pinjam-alat' ); ?></button></p>
 	<?php
+	tutup_form();
+
+	echo '<h2>' . esc_html__( 'Email percobaan', 'pikat-pinjam-alat' ) . '</h2>';
+	/* translators: %s: email admin yang sedang login. */
+	echo '<p>' . esc_html( sprintf( __( 'Dikirim ke %s untuk mengecek apakah server situsmu bisa mengirim email.', 'pikat-pinjam-alat' ), wp_get_current_user()->user_email ) ) . '</p>';
+	buka_form( 'pikat_email_percobaan' );
+	printf( '<p><button type="submit" class="button">%s</button></p>', esc_html__( 'Kirim email percobaan', 'pikat-pinjam-alat' ) );
 	tutup_form();
 }
