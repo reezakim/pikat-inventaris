@@ -8,6 +8,7 @@ namespace Pikat\Pengajuan;
 use Pikat\Database;
 use Pikat\Gagal;
 use Pikat\Jenis;
+use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Pinjaman;
 use Pikat\Teks;
@@ -47,7 +48,8 @@ function ajukan( int $peminjam_id, array $isian ): int {
 	return Database\transaksi(
 		static function () use ( $peminjam_id, $jumlah, $data ): int {
 			// Dikunci dulu baru dihitung, supaya dua pengajuan bersamaan tidak sama-sama lolos batas (J-5).
-			$orang    = Peminjam\kunci_aktif( $peminjam_id );
+			$orang = Peminjam\kunci_aktif( $peminjam_id );
+			Penahanan\pastikan_bebas( $orang );
 			$dipegang = dipegang( $peminjam_id );
 			$id       = Database\sisip( 'pengajuan', $data + array( 'peminjam_id' => $peminjam_id, 'dibuat_pada' => Waktu\sekarang() ) );
 			foreach ( $jumlah as $jenis_id => $diminta ) {

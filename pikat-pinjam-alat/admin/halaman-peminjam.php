@@ -6,6 +6,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Akun;
+use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Status;
 use Pikat\Waktu;
@@ -131,6 +132,8 @@ function tampilkan_peminjam( int $id ): void {
 			?>
 		</dl>
 
+		<?php tampilkan_penahanan( Penahanan\sebab( $orang ) ); ?>
+
 		<?php if ( null === $orang->diarsipkan_pada ) : ?>
 		<div class="pikat-deret">
 			<?php
@@ -164,6 +167,40 @@ function tampilkan_peminjam( int $id ): void {
 		<?php endif; ?>
 	</div>
 	<?php
+}
+
+/** Yang bisa dilepas petugas hanya unit hilang dan sanksi. Sisanya lepas sendiri begitu unitnya diurus (W-4). */
+function tampilkan_penahanan( array $sebab ): void {
+	if ( ! $sebab ) {
+		return;
+	}
+	$tombol = array(
+		'hilang' => array( 'pikat_lepas_hilang', __( 'Lepas penahanan', 'pikat-pinjam-alat' ) ),
+		'sanksi' => array( 'pikat_cabut_sanksi', __( 'Cabut sanksi', 'pikat-pinjam-alat' ) ),
+	);
+	echo '<h2>' . esc_html__( 'Belum bisa mengajukan', 'pikat-pinjam-alat' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Lepas sendiri begitu semuanya beres. Kamu tetap bisa menyerahkan alat langsung ke orang ini.', 'pikat-pinjam-alat' ) . '</p>';
+	foreach ( $sebab as $satu ) {
+		echo '<p>' . esc_html( $satu['teks'] ) . '</p>';
+		if ( isset( $tombol[ $satu['kode'] ] ) ) {
+			form_lepas( ...$tombol[ $satu['kode'] ], id: $satu['id'] );
+		}
+	}
+}
+
+/** Bisa muncul beberapa kali di satu halaman, jadi id isiannya memuat ID barisnya. */
+function form_lepas( string $aksi, string $tombol, int $id ): void {
+	$lama  = isian_lama( $aksi );
+	$kotak = str_replace( '_', '-', $aksi ) . '-' . $id;
+	buka_form( $aksi, array( 'id' => $id ) );
+	?>
+		<div class="pikat-isi">
+			<label for="<?php echo esc_attr( $kotak ); ?>"><?php esc_html_e( 'Alasan', 'pikat-pinjam-alat' ); ?></label>
+			<input type="text" id="<?php echo esc_attr( $kotak ); ?>" name="alasan" maxlength="255" required value="<?php echo esc_attr( ( $lama['id'] ?? 0 ) === $id ? $lama['alasan'] : '' ); ?>">
+		</div>
+		<p><button type="submit" class="pikat-tombol"><?php echo esc_html( $tombol ); ?></button></p>
+	<?php
+	tutup_form();
 }
 
 /** Akun untuk mengajukan sendiri. Menghubungkan akun yang sudah ada hanya ditawarkan ke yang boleh mengubah akun (O-7). */

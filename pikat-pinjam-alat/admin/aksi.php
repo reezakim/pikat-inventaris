@@ -13,12 +13,14 @@ use Pikat\Gagal;
 use Pikat\Halaman;
 use Pikat\Jenis;
 use Pikat\Kategori;
+use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Penerimaan;
 use Pikat\Pengajuan;
 use Pikat\Pengaturan;
 use Pikat\Pinjaman;
 use Pikat\Status;
+use Pikat\TambahWaktu;
 use Pikat\Teks;
 use Pikat\Tempat;
 use Pikat\TindakLanjut;
@@ -54,6 +56,10 @@ function daftar_aksi(): array {
 		'pikat_tolak'              => __NAMESPACE__ . '\\tangani_tolak',
 		'pikat_serahkan_siap'      => __NAMESPACE__ . '\\tangani_serahkan_siap',
 		'pikat_lepas'              => __NAMESPACE__ . '\\tangani_lepas',
+		'pikat_setujui_waktu'      => __NAMESPACE__ . '\\tangani_setujui_waktu',
+		'pikat_tolak_waktu'        => __NAMESPACE__ . '\\tangani_tolak_waktu',
+		'pikat_lepas_hilang'       => __NAMESPACE__ . '\\tangani_lepas_hilang',
+		'pikat_cabut_sanksi'       => __NAMESPACE__ . '\\tangani_cabut_sanksi',
 		'pikat_hubungkan_peminjam' => __NAMESPACE__ . '\\tangani_hubungkan_peminjam',
 		'pikat_tindak_lanjut'      => __NAMESPACE__ . '\\tangani_tindak_lanjut',
 		'pikat_ubah_tenggat'       => __NAMESPACE__ . '\\tangani_ubah_tenggat',
@@ -243,12 +249,16 @@ function tangani_buat_halaman(): void {
 
 function tangani_simpan_pengaturan(): void {
 	pastikan_boleh( 'pikat_simpan_pengaturan', 'manage_options' );
-	$isian = array( 'batas_per_jenis' => kiriman_teks( 'batas_per_jenis' ) );
+	$isian = array(
+		'batas_per_jenis'  => kiriman_teks( 'batas_per_jenis' ),
+		'tahan_tanggungan' => '1' === kiriman_teks( 'tahan_tanggungan' ),
+		'sanksi_jam'       => kiriman_teks( 'sanksi_jam' ),
+	);
 	$menu  = admin_url( 'admin.php?page=pikat' );
 	selesaikan(
 		'pikat_simpan_pengaturan',
 		static function () use ( $isian ): string {
-			Pengaturan\simpan_batas( $isian['batas_per_jenis'] );
+			Pengaturan\simpan( $isian );
 			return __( 'Pengaturan disimpan.', 'pikat-pinjam-alat' );
 		},
 		$menu,
@@ -568,6 +578,90 @@ function tangani_lepas(): void {
 		alamat_pengajuan( $id ),
 		$isian
 	);
+}
+
+function tangani_setujui_waktu(): void {
+	pastikan_boleh( 'pikat_setujui_waktu' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'tenggat' => kiriman_teks( 'tenggat' ) );
+
+	selesaikan(
+		'pikat_setujui_waktu',
+		static function () use ( $id, $isian ): string {
+			TambahWaktu\setujui( $id, $isian['tenggat'] );
+			$waktu = TambahWaktu\ambil( $id );
+			/* translators: 1: nomor unit, 2: tenggat. */
+			return sprintf( __( 'Tenggat %1$s ditambah sampai %2$s.', 'pikat-pinjam-alat' ), $waktu->nomor, Waktu\tampil_kalimat( $waktu->tenggat_diberikan ) );
+		},
+		alamat( 'meja' ),
+		alamat( 'meja', array( 'tampil' => 'tambah-waktu', 'id' => $id ) ),
+		$isian
+	);
+}
+
+function tangani_tolak_waktu(): void {
+	pastikan_boleh( 'pikat_tolak_waktu' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'alasan' => kiriman_teks( 'alasan' ) );
+
+	selesaikan(
+		'pikat_tolak_waktu',
+		static function () use ( $id, $isian ): string {
+			TambahWaktu\tolak( $id, $isian['alasan'] );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( 'Permintaan tambah waktu %s ditolak. Tenggatnya tetap.', 'pikat-pinjam-alat' ), TambahWaktu\ambil( $id )->nomor );
+		},
+		alamat( 'meja' ),
+		alamat( 'meja', array( 'tampil' => 'tambah-waktu', 'id' => $id ) ),
+		$isian
+	);
+}
+
+function tangani_lepas_hilang(): void {
+	pastikan_boleh( 'pikat_lepas_hilang' );
+	$id      = kiriman_angka( 'id' );
+	$isian   = array(
+		'id'     => $id,
+		'alasan' => kiriman_teks( 'alasan' ),
+	);
+	$halaman = halaman_orang( (int) ( Pinjaman\ambil( $id )->peminjam_id ?? 0 ) );
+
+	selesaikan(
+		'pikat_lepas_hilang',
+		static function () use ( $id, $isian ): string {
+			Penahanan\lepas_hilang( $id, $isian['alasan'] );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( 'Penahanan karena %s dilepas. Unitnya tetap tercatat hilang.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor );
+		},
+		$halaman,
+		$halaman,
+		$isian
+	);
+}
+
+function tangani_cabut_sanksi(): void {
+	pastikan_boleh( 'pikat_cabut_sanksi' );
+	$id      = kiriman_angka( 'id' );
+	$isian   = array(
+		'id'     => $id,
+		'alasan' => kiriman_teks( 'alasan' ),
+	);
+	$halaman = halaman_orang( (int) ( Penahanan\ambil_sanksi( $id )->peminjam_id ?? 0 ) );
+
+	selesaikan(
+		'pikat_cabut_sanksi',
+		static function () use ( $id, $isian ): string {
+			Penahanan\cabut_sanksi( $id, $isian['alasan'] );
+			return __( 'Sanksi dicabut.', 'pikat-pinjam-alat' );
+		},
+		$halaman,
+		$halaman,
+		$isian
+	);
+}
+
+function halaman_orang( int $id ): string {
+	return alamat( 'peminjam', $id ? array( 'tampil' => 'lihat', 'id' => $id ) : array() );
 }
 
 function tangani_simpan_peminjam(): void {

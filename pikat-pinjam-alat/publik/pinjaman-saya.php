@@ -13,6 +13,7 @@ use Pikat\Peminjam;
 use Pikat\Penerimaan;
 use Pikat\Pengajuan;
 use Pikat\Status;
+use Pikat\TambahWaktu;
 use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
@@ -26,6 +27,10 @@ function jumlah_urusan(): int {
 function halaman_pinjaman_saya(): void {
 	$orang = peminjam_atau_penjelasan();
 	if ( ! $orang ) {
+		return;
+	}
+	if ( 'tambah-waktu' === Admin\kata_alamat( 'tampil' ) ) {
+		tampilkan_form_minta_waktu( $orang, Admin\angka_alamat( 'id' ) );
 		return;
 	}
 	$pengajuan = Pengajuan\milik( (int) $orang->id );
@@ -58,9 +63,10 @@ function halaman_pinjaman_saya(): void {
 			echo '</ul>';
 		}
 		if ( $berjalan ) {
+			$minta = TambahWaktu\terakhir_milik( (int) $orang->id );
 			buka_bagian_saya( __( 'Sedang berjalan', 'pikat-pinjam-alat' ) );
 			foreach ( $berjalan as $pinjaman ) {
-				baris_pinjaman_saya( $pinjaman, $belum[ (int) $pinjaman->id ] ?? array() );
+				baris_pinjaman_saya( $pinjaman, $belum[ (int) $pinjaman->id ] ?? array(), $minta[ (int) $pinjaman->id ] ?? null );
 			}
 			echo '</ul>';
 		}
@@ -135,15 +141,83 @@ function kalimat_pengajuan( object $pengajuan ): string {
 	};
 }
 
-/** @param object[] $belum Kelengkapan yang belum beres. */
-function baris_pinjaman_saya( object $pinjaman, array $belum ): void {
+/**
+ * @param object[]    $belum Kelengkapan yang belum beres.
+ * @param object|null $minta Permintaan tambah waktu terakhir untuk pinjaman ini.
+ */
+function baris_pinjaman_saya( object $pinjaman, array $belum, ?object $minta = null ): void {
+	$kabar = kalimat_tambah_waktu( $pinjaman, $minta );
 	?>
 	<li class="pikat-baris pikat-polos">
 		<div>
 			<p><strong><?php echo esc_html( $pinjaman->nama_unit . ' ' . $pinjaman->nomor ); ?></strong></p>
 			<p><?php echo esc_html( kalimat_pinjaman( $pinjaman, $belum ) ); ?></p>
+			<?php if ( '' !== $kabar ) : ?>
+			<p class="pikat-redup"><?php echo esc_html( $kabar ); ?></p>
+			<?php endif; ?>
 		</div>
+		<?php
+		if ( '' === TambahWaktu\halangan( $pinjaman ) && 'menunggu' !== ( $minta->status ?? '' ) ) {
+			Admin\tombol( Admin\alamat( 'pinjaman-saya', array( 'tampil' => 'tambah-waktu', 'id' => $pinjaman->id ) ), __( 'Minta tambah waktu', 'pikat-pinjam-alat' ) );
+		}
+		?>
 	</li>
+	<?php
+}
+
+function kalimat_tambah_waktu( object $pinjaman, ?object $minta ): string {
+	if ( ! $minta || 'dipinjam' !== $pinjaman->status ) {
+		return '';
+	}
+	if ( 'menunggu' === $minta->status ) {
+		/* translators: %s: tenggat yang diminta. */
+		return sprintf( __( 'Kamu minta waktu sampai %s. Menunggu jawaban petugas.', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $minta->tenggat_diminta ) );
+	}
+	// Kalau tenggatnya sudah berubah sejak itu, jawabannya tidak berarti lagi.
+	return 'ditolak' === $minta->status && $minta->tenggat_lama === $pinjaman->tenggat
+		/* translators: %s: alasan dari petugas. */
+		? sprintf( __( 'Tambah waktu ditolak: %s', 'pikat-pinjam-alat' ), $minta->jawaban )
+		: '';
+}
+
+function tampilkan_form_minta_waktu( object $orang, int $id ): void {
+	$pinjaman = TambahWaktu\milik( $id, (int) $orang->id );
+	$kembali  = Admin\alamat( 'pinjaman-saya' );
+	if ( ! $pinjaman ) {
+		Admin\tampilkan_tidak_ditemukan( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ), $kembali );
+		return;
+	}
+	$halangan = TambahWaktu\halangan( $pinjaman );
+	if ( '' === $halangan && TambahWaktu\menunggu_untuk( $id ) ) {
+		$halangan = __( 'Permintaanmu sebelumnya masih menunggu jawaban petugas.', 'pikat-pinjam-alat' );
+	}
+	$lama = Admin\isian_lama( 'pikat_minta_waktu' );
+	?>
+	<div class="pikat-halaman">
+		<h1><?php esc_html_e( 'Minta tambah waktu', 'pikat-pinjam-alat' ); ?></h1>
+		<?php Admin\tampilkan_pesan(); ?>
+		<p class="pikat-kembali"><a href="<?php echo esc_url( $kembali ); ?>"><?php esc_html_e( 'Kembali ke Pinjaman saya', 'pikat-pinjam-alat' ); ?></a></p>
+		<?php if ( '' !== $halangan ) : ?>
+		<p><?php echo esc_html( $halangan ); ?></p>
+	</div>
+			<?php
+			return;
+		endif;
+		?>
+		<p><?php /* translators: 1: unit, 2: tenggat. */ echo esc_html( sprintf( __( '%1$s harus kembali sebelum %2$s. Tenggat itu tetap berlaku sampai petugas menyetujui permintaanmu.', 'pikat-pinjam-alat' ), $pinjaman->nama_unit . ' ' . $pinjaman->nomor, Waktu\tampil_kalimat( $pinjaman->tenggat ) ) ); ?></p>
+		<?php Admin\buka_form( 'pikat_minta_waktu', array( 'id' => $id ) ); ?>
+			<div class="pikat-isi">
+				<label for="pikat-tenggat"><?php esc_html_e( 'Minta waktu sampai', 'pikat-pinjam-alat' ); ?></label>
+				<input type="datetime-local" id="pikat-tenggat" name="tenggat" required value="<?php echo esc_attr( $lama['tenggat'] ?? '' ); ?>">
+				<?php Admin\keterangan_zona(); ?>
+			</div>
+			<div class="pikat-isi">
+				<label for="pikat-alasan"><?php esc_html_e( 'Alasan', 'pikat-pinjam-alat' ); ?></label>
+				<input type="text" id="pikat-alasan" name="alasan" maxlength="255" required value="<?php echo esc_attr( $lama['alasan'] ?? '' ); ?>">
+			</div>
+			<button type="submit" class="pikat-tombol pikat-utama"><?php esc_html_e( 'Kirim permintaan', 'pikat-pinjam-alat' ); ?></button>
+		<?php Admin\tutup_form(); ?>
+	</div>
 	<?php
 }
 

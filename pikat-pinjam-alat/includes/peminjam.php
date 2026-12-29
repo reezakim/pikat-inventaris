@@ -95,7 +95,8 @@ function semua_tanggungan( int $id = 0 ): array {
 	$baris = $wpdb->get_results(
 		$wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $beres hanya berisi %s.
-			"SELECT p.*, u.nomor FROM %i p JOIN %i u ON u.id = p.unit_id
+			"SELECT p.*, u.nomor, u.nama AS nama_unit, t.nama AS tempat_asal
+			FROM %i p JOIN %i u ON u.id = p.unit_id LEFT JOIN %i t ON t.id = u.tempat_asal_id
 			WHERE p.peminjam_id IS NOT NULL AND ( 0 = %d OR p.peminjam_id = %d )
 				AND ( p.status IN ( 'disiapkan', 'dipinjam', 'hilang' )
 					OR ( p.status = 'diterima' AND EXISTS (
@@ -104,6 +105,7 @@ function semua_tanggungan( int $id = 0 ): array {
 			ORDER BY p.tenggat, p.id",
 			Database\tabel( 'pinjaman' ),
 			Database\tabel( 'unit' ),
+			Database\tabel( 'tempat' ),
 			$id,
 			$id,
 			Database\tabel( 'kelengkapan_pinjaman' ),

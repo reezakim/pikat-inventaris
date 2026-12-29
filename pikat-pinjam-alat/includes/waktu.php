@@ -17,6 +17,11 @@ function sekarang(): string {
 	return current_time( 'mysql', true );
 }
 
+/** Sekian jam setelah satu waktu UTC. Minus berarti sebelumnya. */
+function geser( string $utc, int $jam ): string {
+	return gmdate( FORMAT_DB, strtotime( $utc . ' UTC' ) + $jam * HOUR_IN_SECONDS );
+}
+
 /** Mengubah isian datetime-local menjadi UTC. */
 function dari_form( string $isian, string $label ): string {
 	if ( '' === $isian ) {

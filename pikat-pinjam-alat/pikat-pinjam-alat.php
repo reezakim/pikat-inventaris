@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       PIKAT Pinjam Alat
  * Description:       Mencatat siapa membawa alat apa, kembali di mana, dan kelengkapannya masih utuh atau tidak.
- * Version:           0.10.1
+ * Version:           0.11.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * License:           GPLv2 or later
@@ -14,7 +14,7 @@ namespace Pikat;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIKAT_VERSI', '0.10.1' );
+define( 'PIKAT_VERSI', '0.11.0' );
 define( 'PIKAT_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/gagal.php';
@@ -31,8 +31,11 @@ require_once __DIR__ . '/includes/peminjam.php';
 require_once __DIR__ . '/includes/pinjaman.php';
 require_once __DIR__ . '/includes/penerimaan.php';
 require_once __DIR__ . '/includes/tindak-lanjut.php';
+require_once __DIR__ . '/includes/tambah-waktu.php';
+require_once __DIR__ . '/includes/penahanan.php';
 require_once __DIR__ . '/includes/pengaturan.php';
 require_once __DIR__ . '/includes/pengajuan.php';
+require_once __DIR__ . '/includes/meja.php';
 require_once __DIR__ . '/includes/halaman.php';
 require_once __DIR__ . '/includes/masuk.php';
 require_once __DIR__ . '/includes/akun.php';

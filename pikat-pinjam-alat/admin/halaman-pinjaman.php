@@ -6,11 +6,13 @@
 namespace Pikat\Admin;
 
 use Pikat\Jenis;
+use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Penerimaan;
 use Pikat\Pengajuan;
 use Pikat\Pinjaman;
 use Pikat\Status;
+use Pikat\TambahWaktu;
 use Pikat\Tempat;
 use Pikat\TindakLanjut;
 use Pikat\Unit;
@@ -30,6 +32,9 @@ function halaman_pinjaman(): void {
 			break;
 		case 'pengajuan':
 			tampilkan_pengajuan( angka_alamat( 'id' ) );
+			break;
+		case 'tambah-waktu':
+			tampilkan_tambah_waktu( angka_alamat( 'id' ) );
 			break;
 		case 'detail':
 			tampilkan_detail_pinjaman( angka_alamat( 'id' ) );
@@ -58,12 +63,14 @@ function halaman_pinjaman(): void {
 function tampilkan_daftar_pinjaman(): void {
 	$semua    = Pinjaman\yang_diurus();
 	$menunggu = Pengajuan\menunggu();
-	$hitungan = array_filter( array( 'menunggu' => count( $menunggu ) ) + Pinjaman\hitungan( $semua ) );
+	$minta    = TambahWaktu\menunggu();
+	$hitungan = array_filter( array( 'menunggu' => count( $menunggu ), 'tambah_waktu' => count( $minta ) ) + Pinjaman\hitungan( $semua ) );
 	$saring   = kata_alamat( 'saring' );
 	$saring   = isset( $hitungan[ $saring ] ) ? $saring : '';
 	$cari     = teks_alamat( 'cari' );
 	$daftar   = Pinjaman\saring( $semua, $saring, $cari );
 	$diminta  = in_array( $saring, array( '', 'menunggu' ), true ) ? Pengajuan\cari( $menunggu, $cari ) : array();
+	$minta    = in_array( $saring, array( '', 'tambah_waktu' ), true ) ? TambahWaktu\cari( $minta, $cari ) : array();
 	?>
 	<div class="pikat-judul">
 		<h1><?php esc_html_e( 'Meja petugas', 'pikat-pinjam-alat' ); ?></h1>
@@ -76,28 +83,35 @@ function tampilkan_daftar_pinjaman(): void {
 		return;
 	}
 
+	// Pinjaman yang minta tambah waktu sudah terhitung di Sedang dibawa.
 	/* translators: %d: jumlah unit. */
 	$pilihan = array( '' => sprintf( __( 'Semua (%d)', 'pikat-pinjam-alat' ), count( $semua ) + count( $menunggu ) ) );
 	foreach ( $hitungan as $kode => $jumlah ) {
-		$pilihan[ $kode ] = ( 'menunggu' === $kode ? Pengajuan\nama_status( $kode ) : Status\nama( $kode ) ) . " ($jumlah)";
+		$nama             = match ( $kode ) {
+			'menunggu'     => Pengajuan\nama_status( $kode ),
+			'tambah_waktu' => __( 'Minta tambah waktu', 'pikat-pinjam-alat' ),
+			default        => Status\nama( $kode ),
+		};
+		$pilihan[ $kode ] = "$nama ($jumlah)";
 	}
 	echo '<div class="pikat-alat">';
 	tampilkan_saringan( 'meja', $pilihan, $saring );
 	kotak_cari( 'meja', $saring, $cari, __( 'Unit atau peminjam', 'pikat-pinjam-alat' ) );
 	echo '</div>';
-	if ( ! $daftar && ! $diminta ) {
+	if ( ! $daftar && ! $diminta && ! $minta ) {
 		daftar_kosong( __( 'Tidak ada yang cocok.', 'pikat-pinjam-alat' ), alamat( 'meja' ), __( 'Tampilkan semua', 'pikat-pinjam-alat' ) );
 		return;
 	}
-	tampilkan_meja( $daftar, $diminta );
+	tampilkan_meja( $daftar, $diminta, $minta );
 }
 
 /**
  * Orang yang menunggu atau membawa alat di kiri, unit yang perlu dirapikan di kanan.
  *
  * @param object[] $diminta Pengajuan yang menunggu keputusan.
+ * @param object[] $minta   Permintaan tambah waktu yang menunggu keputusan.
  */
-function tampilkan_meja( array $daftar, array $diminta ): void {
+function tampilkan_meja( array $daftar, array $diminta, array $minta ): void {
 	$kelompok = array();
 	foreach ( $daftar as $unit ) {
 		$kelompok[ $unit->kode ][] = $unit;
@@ -129,6 +143,16 @@ function tampilkan_meja( array $daftar, array $diminta ): void {
 				?>
 			</section>
 			<?php endif; ?>
+			<?php if ( $minta ) : ?>
+			<section>
+				<h2><?php echo esc_html( sprintf( '%s (%d)', __( 'Minta tambah waktu', 'pikat-pinjam-alat' ), count( $minta ) ) ); ?></h2>
+				<?php
+				foreach ( $minta as $satu ) {
+					baris_tambah_waktu( $satu, $bahan );
+				}
+				?>
+			</section>
+			<?php endif; ?>
 			<?php if ( $siap ) : ?>
 			<section>
 				<h2><?php echo esc_html( sprintf( '%s (%d)', Pengajuan\nama_status( 'siap' ), count( $siap ) ) ); ?></h2>
@@ -139,7 +163,7 @@ function tampilkan_meja( array $daftar, array $diminta ): void {
 				?>
 			</section>
 			<?php endif; ?>
-			<?php if ( ! $bagian && ! $diminta && ! $siap ) : ?>
+			<?php if ( ! $bagian && ! $diminta && ! $minta && ! $siap ) : ?>
 			<p class="pikat-redup"><?php esc_html_e( 'Tidak ada alat yang sedang dibawa.', 'pikat-pinjam-alat' ); ?></p>
 			<?php endif; ?>
 			<?php foreach ( $bagian as $kode => $judul ) : ?>
@@ -195,6 +219,20 @@ function baris_menunggu( object $pengajuan, array $bahan ): void {
 			<p class="pikat-redup"><?php /* translators: 1: keperluan, 2: tenggat. */ echo esc_html( sprintf( __( 'Untuk %1$s, kembali %2$s', 'pikat-pinjam-alat' ), $pengajuan->keperluan, Waktu\tampil_kalimat( $pengajuan->tenggat_diminta ) ) ); ?></p>
 		</div>
 		<?php tombol( alamat( 'meja', array( 'tampil' => 'pengajuan', 'id' => $pengajuan->id ) ), __( 'Tinjau', 'pikat-pinjam-alat' ), true ); ?>
+	</div>
+	<?php
+}
+
+function baris_tambah_waktu( object $waktu, array $bahan ): void {
+	?>
+	<div class="pikat-baris">
+		<?php gambar_unit( (object) array( 'jenis_id' => $waktu->jenis_id, 'nama' => $waktu->nama_unit ), $bahan['jenis'] ); ?>
+		<div>
+			<p><strong><?php echo esc_html( $waktu->peminjam_nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( (string) $waktu->peminjam_kelompok ); ?></span></p>
+			<p><?php /* translators: 1: unit, 2: tenggat yang diminta. */ echo esc_html( sprintf( __( '%1$s, minta sampai %2$s', 'pikat-pinjam-alat' ), $waktu->nama_unit . ' ' . $waktu->nomor, Waktu\tampil_kalimat( $waktu->tenggat_diminta ) ) ); ?></p>
+			<p class="pikat-redup"><?php echo esc_html( $waktu->alasan ); ?></p>
+		</div>
+		<?php tombol( alamat( 'meja', array( 'tampil' => 'tambah-waktu', 'id' => $waktu->id ) ), __( 'Tinjau', 'pikat-pinjam-alat' ), true ); ?>
 	</div>
 	<?php
 }
@@ -452,16 +490,34 @@ function tampilkan_detail_pinjaman( int $id ): void {
 				baris_rincian( __( 'Diserahkan', 'pikat-pinjam-alat' ), oleh( $pinjaman->diserahkan_pada, $pinjaman->diserahkan_oleh ) );
 			}
 			baris_rincian( __( 'Tenggat', 'pikat-pinjam-alat' ), Waktu\tampil_lengkap( $pinjaman->tenggat ) );
+			$minta = TambahWaktu\menunggu_untuk( $id );
+			if ( $minta ) {
+				baris_rincian(
+					__( 'Minta tambah waktu', 'pikat-pinjam-alat' ),
+					static fn() => printf( '<a href="%s">%s</a>', esc_url( alamat( 'meja', array( 'tampil' => 'tambah-waktu', 'id' => $minta->id ) ) ), /* translators: %s: tenggat. */ esc_html( sprintf( __( 'Sampai %s. Tinjau', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $minta->tenggat_diminta ) ) ) )
+				);
+			}
 			if ( $pinjaman->hilang_pada ) {
 				// Tetap tampil setelah unitnya ditemukan (A-28).
 				baris_rincian( __( 'Dinyatakan hilang', 'pikat-pinjam-alat' ), oleh( $pinjaman->hilang_pada, $pinjaman->hilang_oleh ) );
 				baris_rincian( __( 'Alasan hilang', 'pikat-pinjam-alat' ), $pinjaman->hilang_alasan );
+			}
+			if ( $pinjaman->dilepas_pada ) {
+				baris_rincian( __( 'Penahanan dilepas', 'pikat-pinjam-alat' ), oleh( $pinjaman->dilepas_pada, $pinjaman->dilepas_oleh ) . "\n" . $pinjaman->alasan_dilepas );
 			}
 			if ( $pinjaman->diterima_pada ) {
 				baris_rincian( __( 'Diterima', 'pikat-pinjam-alat' ), oleh( $pinjaman->diterima_pada, $pinjaman->diterima_oleh ) );
 				baris_rincian( __( 'Diterima di', 'pikat-pinjam-alat' ), Tempat\ambil( (int) $pinjaman->diterima_di )->nama ?? null );
 				// Dinilai dari waktu diterima, bukan waktu diperiksa (A-17).
 				baris_rincian( __( 'Ketepatan', 'pikat-pinjam-alat' ), Status\terlambat( $pinjaman->tenggat, $pinjaman->diterima_pada ) ? __( 'Terlambat', 'pikat-pinjam-alat' ) : __( 'Tepat waktu', 'pikat-pinjam-alat' ) );
+			}
+			$sanksi = $pinjaman->diterima_pada ? Penahanan\sanksi_pinjaman( $id ) : null;
+			if ( $sanksi ) {
+				/* translators: %s: waktu. */
+				baris_rincian( __( 'Sanksi', 'pikat-pinjam-alat' ), sprintf( __( 'Belum bisa mengajukan sampai %s', 'pikat-pinjam-alat' ), Waktu\tampil_lengkap( $sanksi->sampai ) ) );
+				if ( $sanksi->dicabut_pada ) {
+					baris_rincian( __( 'Sanksi dicabut', 'pikat-pinjam-alat' ), oleh( $sanksi->dicabut_pada, $sanksi->dicabut_oleh ) . "\n" . $sanksi->alasan_cabut );
+				}
 			}
 			if ( $pinjaman->diperiksa_pada ) {
 				baris_rincian( __( 'Diperiksa', 'pikat-pinjam-alat' ), oleh( $pinjaman->diperiksa_pada, $pinjaman->diperiksa_oleh ) );

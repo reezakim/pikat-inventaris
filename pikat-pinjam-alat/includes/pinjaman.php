@@ -10,6 +10,7 @@ use Pikat\Gagal;
 use Pikat\Pengajuan;
 use Pikat\Peminjam;
 use Pikat\Status;
+use Pikat\TambahWaktu;
 use Pikat\Teks;
 use Pikat\Unit;
 use Pikat\Waktu;
@@ -148,6 +149,7 @@ function ubah_tenggat( int $id, string $isian ): void {
 		'dipinjam',
 		static function ( object $pinjaman ) use ( $tenggat ): void {
 			Database\perbarui( 'pinjaman', array( 'tenggat' => $tenggat ), array( 'id' => $pinjaman->id ) );
+			TambahWaktu\gugurkan( (int) $pinjaman->id );
 			Database\catat(
 				'ubah_tenggat',
 				'pinjaman',
@@ -181,6 +183,7 @@ function nyatakan_hilang( int $id, string $alasan ): void {
 					'hilang_alasan' => $alasan,
 				)
 			);
+			TambahWaktu\gugurkan( (int) $pinjaman->id );
 			// Alasannya tidak ikut, karena bisa menyebut nama orang.
 			Database\catat( 'nyatakan_hilang', 'pinjaman', (int) $pinjaman->id );
 		}
@@ -211,6 +214,7 @@ function batalkan_banyak( array $id, string|array $status, string $alasan ): voi
 				Database\catat( 'lepas', 'pinjaman', (int) $pinjaman->id );
 				return;
 			}
+			TambahWaktu\gugurkan( (int) $pinjaman->id );
 			if ( null !== $pinjaman->pengajuan_isi_id ) {
 				Pengajuan\tambah_diserahkan( (int) $pinjaman->pengajuan_isi_id, -1 );
 			}

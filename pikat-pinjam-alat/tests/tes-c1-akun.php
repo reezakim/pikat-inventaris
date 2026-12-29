@@ -232,33 +232,18 @@ tes( 'Golongan peminjam disimpan, dan tidak kembali ke Anggota diam-diam', funct
 } );
 
 tes( 'Pengaturan batas per jenis hanya untuk admin, bawaannya 5', function () {
-	$nilai = false;
-	$baca  = static function ( $semula, $opsi, $bawaan ) use ( &$nilai ) {
-		return false === $nilai ? $bawaan : $nilai;
-	};
-	$tulis = static function ( $baru, $lama ) use ( &$nilai ) {
-		$nilai = $baru;
-		return $lama;
-	};
-	add_filter( 'pre_option_' . Pengaturan\OPSI_BATAS, $baca, 10, 3 );
-	add_filter( 'pre_update_option_' . Pengaturan\OPSI_BATAS, $tulis, 10, 2 );
-	try {
-		sama( 5, Pengaturan\batas_per_jenis() );
-		sama( 'success', kirim_form( 'pikat_simpan_pengaturan', array( 'batas_per_jenis' => '3' ) )['jenis'] );
-		sama( 3, Pengaturan\batas_per_jenis() );
-		foreach ( array( '0', '-2', 'banyak', '', '100000' ) as $salah ) {
-			sama( 'error', kirim_form( 'pikat_simpan_pengaturan', array( 'batas_per_jenis' => $salah ) )['jenis'], $salah );
-		}
-		sama( 3, Pengaturan\batas_per_jenis() );
-		$_REQUEST['_wpnonce'] = 'salah';
-		sama( 403, sebagai( 'pikat_petugas', fn() => kode_penolakan( Admin\daftar_aksi()['pikat_simpan_pengaturan'] ) ) );
-		unset( $_REQUEST['_wpnonce'] );
-		sama( true, str_contains( isi_halaman( fn() => Admin\tampilkan_menu_dashboard() ), 'batas_per_jenis' ) );
-		sama( false, str_contains( sebagai( 'pikat_petugas', fn() => isi_halaman( fn() => Admin\tampilkan_menu_dashboard() ) ), 'batas_per_jenis' ) );
-	} finally {
-		remove_filter( 'pre_option_' . Pengaturan\OPSI_BATAS, $baca, 10 );
-		remove_filter( 'pre_update_option_' . Pengaturan\OPSI_BATAS, $tulis, 10 );
+	sama( 5, Pengaturan\batas_per_jenis() );
+	sama( 'success', kirim_form( 'pikat_simpan_pengaturan', isian_pengaturan( array( 'batas_per_jenis' => '3' ) ) )['jenis'] );
+	sama( 3, Pengaturan\batas_per_jenis() );
+	foreach ( array( '0', '-2', 'banyak', '', '100000' ) as $salah ) {
+		sama( 'error', kirim_form( 'pikat_simpan_pengaturan', isian_pengaturan( array( 'batas_per_jenis' => $salah ) ) )['jenis'], $salah );
 	}
+	sama( 3, Pengaturan\batas_per_jenis() );
+	$_REQUEST['_wpnonce'] = 'salah';
+	sama( 403, sebagai( 'pikat_petugas', fn() => kode_penolakan( Admin\daftar_aksi()['pikat_simpan_pengaturan'] ) ) );
+	unset( $_REQUEST['_wpnonce'] );
+	sama( true, str_contains( isi_halaman( fn() => Admin\tampilkan_menu_dashboard() ), 'batas_per_jenis' ) );
+	sama( false, str_contains( sebagai( 'pikat_petugas', fn() => isi_halaman( fn() => Admin\tampilkan_menu_dashboard() ) ), 'batas_per_jenis' ) );
 } );
 
 tes( 'Setiap role mendarat di bagiannya, dan bagian orang lain ditolak', function () {

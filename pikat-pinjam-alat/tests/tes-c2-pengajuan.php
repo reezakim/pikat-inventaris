@@ -49,7 +49,7 @@ function ajukan( int $orang, array $jumlah, array $ganti = array() ): int {
 
 tes( 'Aksi peminjam terpisah, dan semuanya mengecek hak akses, nonce, lalu kepemilikan', function () {
 	$aksi = Publik\daftar_aksi();
-	sama( array( 'pikat_ajukan', 'pikat_batalkan_pengajuan' ), array_keys( $aksi ) );
+	sama( array( 'pikat_ajukan', 'pikat_batalkan_pengajuan', 'pikat_minta_waktu' ), array_keys( $aksi ) );
 	sama( array(), array_intersect_key( $aksi, Admin\daftar_aksi() ), 'tidak bercampur dengan milik petugas' );
 	$orang = peminjam_baru();
 	foreach ( $aksi as $nama => $penangan ) {
@@ -129,6 +129,8 @@ tes( 'J-1 jenis yang ditutup atau diarsipkan tidak bisa diajukan walaupun ID-nya
 } );
 
 tes( 'J-5 batas per jenis menghitung yang diminta, dipinjam, dan hilang', function () {
+	// Yang diuji bukan penahanan (W-4), yang akan menolak orang ini lebih dulu.
+	atur_opsi( array( 'pikat_tahan_tanggungan' => 0 ) );
 	$jenis = jenis_diajukan( 'Router', 6 );
 	$orang = peminjam_baru();
 	$unit  = array_map( 'intval', array_column( Unit\milik_jenis( $jenis ), 'id' ) );
@@ -221,6 +223,8 @@ tes( 'Pilihan katalog dibawa lewat alamat, jadi jalan tanpa JavaScript', functio
 } );
 
 tes( 'Pinjaman saya memakai kalimat peminjam dan tidak memuat orang lain', function () {
+	// Yang diuji bukan penahanan (W-4), yang akan menolak orang ini lebih dulu.
+	atur_opsi( array( 'pikat_tahan_tanggungan' => 0 ) );
 	$jenis = jenis_diajukan( 'Router', 6 );
 	$unit  = array_map( 'intval', array_column( Unit\milik_jenis( $jenis ), 'id' ) );
 	$orang = peminjam_baru( array( 'nama' => 'Contoh Andi' ) );

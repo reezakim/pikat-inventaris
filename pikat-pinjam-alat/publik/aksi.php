@@ -12,6 +12,7 @@ use Pikat\Admin;
 use Pikat\Akun;
 use Pikat\Gagal;
 use Pikat\Pengajuan;
+use Pikat\TambahWaktu;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,6 +21,7 @@ function daftar_aksi(): array {
 	return array(
 		'pikat_ajukan'             => __NAMESPACE__ . '\\tangani_ajukan',
 		'pikat_batalkan_pengajuan' => __NAMESPACE__ . '\\tangani_batalkan_pengajuan',
+		'pikat_minta_waktu'        => __NAMESPACE__ . '\\tangani_minta_waktu',
 	);
 }
 
@@ -80,6 +82,26 @@ function tangani_batalkan_pengajuan(): void {
 		},
 		$halaman,
 		$halaman
+	);
+}
+
+function tangani_minta_waktu(): void {
+	Admin\pastikan_boleh( 'pikat_minta_waktu', 'pikat_ajukan' );
+	$id    = Admin\kiriman_angka( 'id' );
+	$isian = array(
+		'tenggat' => Admin\kiriman_teks( 'tenggat' ),
+		'alasan'  => Admin\kiriman_teks( 'alasan' ),
+	);
+
+	Admin\selesaikan(
+		'pikat_minta_waktu',
+		static function () use ( $id, $isian ): string {
+			TambahWaktu\minta( $id, peminjam_pengirim(), $isian['tenggat'], $isian['alasan'] );
+			return __( 'Permintaan terkirim. Tenggat lama tetap berlaku sampai petugas menyetujuinya.', 'pikat-pinjam-alat' );
+		},
+		Admin\alamat( 'pinjaman-saya' ),
+		Admin\alamat( 'pinjaman-saya', array( 'tampil' => 'tambah-waktu', 'id' => $id ) ),
+		$isian
 	);
 }
 

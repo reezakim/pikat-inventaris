@@ -8,6 +8,7 @@ namespace Pikat\Publik;
 use Pikat\Admin;
 use Pikat\Akun;
 use Pikat\Jenis;
+use Pikat\Penahanan;
 use Pikat\Pengajuan;
 use Pikat\Waktu;
 
@@ -19,11 +20,13 @@ function halaman_katalog(): void {
 		return;
 	}
 	$semua   = Jenis\katalog( $orang->golongan );
-	$pilihan = array_intersect_key( pilihan_alamat(), array_column( $semua, null, 'id' ) );
+	$sebab   = Penahanan\sebab( $orang );
+	// Yang tertahan tetap bisa melihat barangnya, tapi tidak bisa memilih apa pun (W-4).
+	$pilihan = $sebab ? array() : array_intersect_key( pilihan_alamat(), array_column( $semua, null, 'id' ) );
 	if ( $pilihan && 'ajukan' === Admin\kata_alamat( 'tampil' ) ) {
 		tampilkan_form_ajukan( $orang, $semua, $pilihan );
 	} else {
-		tampilkan_katalog( $orang, $semua, $pilihan );
+		tampilkan_katalog( $orang, $semua, $pilihan, $sebab );
 	}
 }
 
@@ -58,7 +61,8 @@ function batas_pilih( object $jenis, object $orang ): int {
 	return 'khusus' === $orang->golongan ? Pengajuan\UNIT_SEKALIGUS : min( Pengajuan\UNIT_SEKALIGUS, Jenis\batas_orang( $jenis ) );
 }
 
-function tampilkan_katalog( object $orang, array $semua, array $pilihan ): void {
+/** @param array $sebab Hasil Penahanan\sebab(). Selama ada isinya, tombol Pinjam tidak tampil. */
+function tampilkan_katalog( object $orang, array $semua, array $pilihan, array $sebab ): void {
 	$cari     = Admin\teks_alamat( 'cari' );
 	$kategori = Admin\angka_alamat( 'kategori' );
 	$saringan = array_filter( array( 'cari' => rawurlencode( $cari ), 'kategori' => $kategori ) );
@@ -68,6 +72,9 @@ function tampilkan_katalog( object $orang, array $semua, array $pilihan ): void 
 
 	echo '<h1>' . esc_html__( 'Mau pinjam apa?', 'pikat-pinjam-alat' ) . '</h1>';
 	Admin\tampilkan_pesan();
+	if ( $sebab ) {
+		tampilkan_sebab_tertahan( $sebab );
+	}
 	if ( $semua ) {
 		tampilkan_cari_katalog( $semua, $pilihan, $cari, $kategori );
 	}
@@ -78,7 +85,7 @@ function tampilkan_katalog( object $orang, array $semua, array $pilihan ): void 
 	} else {
 		echo '<ul class="pikat-kisi">';
 		foreach ( $daftar as $jenis ) {
-			kartu_barang( $jenis, $orang, $hitungan[ (int) $jenis->id ] ?? array( 'tersedia' => 0, 'kembali' => null ), $pilihan, $saringan );
+			kartu_barang( $jenis, $orang, $hitungan[ (int) $jenis->id ] ?? array( 'tersedia' => 0, 'kembali' => null ), $pilihan, $saringan, ! $sebab );
 		}
 		echo '</ul>';
 	}
@@ -90,6 +97,14 @@ function tampilkan_katalog( object $orang, array $semua, array $pilihan ): void 
 		</div>
 		<?php
 	}
+}
+
+function tampilkan_sebab_tertahan( array $sebab ): void {
+	echo '<div class="pikat-pesan pikat-pesan-warning"><p>' . esc_html__( 'Kamu belum bisa mengajukan.', 'pikat-pinjam-alat' ) . '</p><ul class="pikat-poin">';
+	foreach ( $sebab as $satu ) {
+		echo '<li>' . esc_html( $satu['teks'] ) . '</li>';
+	}
+	echo '</ul></div>';
 }
 
 function tampilkan_cari_katalog( array $semua, array $pilihan, string $cari, int $kategori ): void {
@@ -117,7 +132,7 @@ function tampilkan_cari_katalog( array $semua, array $pilihan, string $cari, int
 }
 
 /** @param array $hitungan Lihat Jenis\hitungan(). Tidak memuat nama siapa pun (J-4). */
-function kartu_barang( object $jenis, object $orang, array $hitungan, array $pilihan, array $saringan ): void {
+function kartu_barang( object $jenis, object $orang, array $hitungan, array $pilihan, array $saringan, bool $bisa ): void {
 	$id      = (int) $jenis->id;
 	$dipilih = $pilihan[ $id ] ?? 0;
 	?>
@@ -148,7 +163,7 @@ function kartu_barang( object $jenis, object $orang, array $hitungan, array $pil
 				echo '<span class="pikat-redup">' . esc_html__( 'Paling banyak', 'pikat-pinjam-alat' ) . '</span>';
 			}
 			echo '</div>';
-		} elseif ( $hitungan['tersedia'] && array_sum( $pilihan ) < Pengajuan\UNIT_SEKALIGUS ) {
+		} elseif ( $bisa && $hitungan['tersedia'] && array_sum( $pilihan ) < Pengajuan\UNIT_SEKALIGUS ) {
 			/* translators: %s: nama jenis. */
 			printf( '<a class="pikat-tombol pikat-utama" href="%s" aria-label="%s">%s</a>', esc_url( $alamat( 1 ) ), esc_attr( sprintf( __( 'Pinjam %s', 'pikat-pinjam-alat' ), $jenis->nama ) ), esc_html__( 'Pinjam', 'pikat-pinjam-alat' ) );
 		}

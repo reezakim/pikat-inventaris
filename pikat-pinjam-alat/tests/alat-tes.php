@@ -7,6 +7,7 @@ namespace Pikat\Tes;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Pengaturan;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -23,8 +24,32 @@ final class Ditolak extends \RuntimeException {}
 /** Dilempar pengganti pengalihan halaman, karena sesudahnya penangan form memanggil exit. */
 final class Dialihkan extends \RuntimeException {}
 
+/**
+ * Pengaturan PIKAT selama tes hanya ada di sini. Tabel opsinya milik situs asli, jadi
+ * tidak boleh ikut berubah, dan isinya tidak boleh memengaruhi hasil tes.
+ */
+final class Opsi {
+	public static array $isi = array();
+
+	public static function alihkan(): void {
+		foreach ( Pengaturan\BAWAAN as $nama => $bawaan ) {
+			add_filter( 'pre_option_' . $nama, static fn() => self::$isi[ $nama ] );
+			add_filter( 'pre_update_option_' . $nama, static function ( $baru, $lama ) use ( $nama ) {
+				self::$isi[ $nama ] = $baru;
+				return $lama;
+			}, 10, 2 );
+		}
+	}
+}
+
+/** @param array $isi Nama opsi => nilainya, hanya selama tes yang sedang berjalan. */
+function atur_opsi( array $isi ): void {
+	Opsi::$isi = array_merge( Opsi::$isi, $isi );
+}
+
 function siapkan(): void {
 	global $wpdb;
+	Opsi::alihkan();
 	$wpdb->prefix = 'tes_';
 	$wpdb->suppress_errors( true );
 	hapus_tabel_tes();
@@ -59,6 +84,7 @@ function tes( string $nama, callable $isi ): void {
 		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $tabel ) );
 	}
 	Hasil::$terakhir = $nama;
+	Opsi::$isi       = Pengaturan\BAWAAN;
 	try {
 		$isi();
 		++Hasil::$lulus;
@@ -297,4 +323,12 @@ function laporkan(): void {
 	if ( $gagal ) {
 		\WP_CLI::halt( 1 );
 	}
+}
+
+/** Isian form Pengaturan yang sah. Kotak yang tidak dicentang tidak dikirim browser. */
+function isian_pengaturan( array $ganti = array() ): array {
+	return array_filter(
+		array_merge( array( 'batas_per_jenis' => '5', 'tahan_tanggungan' => '1', 'sanksi_jam' => '0' ), $ganti ),
+		static fn( $n ) => null !== $n
+	);
 }

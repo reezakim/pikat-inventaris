@@ -10,7 +10,9 @@ namespace Pikat\Penerimaan;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Penahanan;
 use Pikat\Pinjaman;
+use Pikat\TambahWaktu;
 use Pikat\Tempat;
 use Pikat\Teks;
 use Pikat\Waktu;
@@ -51,6 +53,11 @@ function terima_banyak( array $pinjaman_id, int $tempat_id, array $hasil, array 
 			$catatan = Teks\opsional( $catatan[ (int) $pinjaman->id ] ?? '', __( 'Catatan', 'pikat-pinjam-alat' ), 5000 );
 			Tempat\pastikan_aktif( $tempat_id, __( 'Pilih tempat alat ini diterima.', 'pikat-pinjam-alat' ) );
 			$sekarang = Waktu\sekarang();
+			TambahWaktu\gugurkan( (int) $pinjaman->id );
+			// Yang dinyatakan hilang sudah diurus petugas sendiri (W-6).
+			if ( 'dipinjam' === $pinjaman->status ) {
+				Penahanan\beri_sanksi( $pinjaman, $sekarang );
+			}
 
 			foreach ( Pinjaman\kelengkapan( (int) $pinjaman->id ) as $barang ) {
 				$data = nilai_barang( $barang, $hasil[ (int) $barang->id ] ?? array(), $catatan );

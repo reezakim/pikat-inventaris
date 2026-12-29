@@ -99,6 +99,20 @@ function tampilkan_form_pengaturan(): void {
 					<p class="description" id="pikat-batas-bantuan"><?php esc_html_e( 'Paling banyak unit dari satu jenis yang boleh diminta dan dibawa satu peminjam golongan Anggota. Jenis yang punya batas sendiri memakai batasnya sendiri.', 'pikat-pinjam-alat' ); ?></p>
 				</td>
 			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Penahanan', 'pikat-pinjam-alat' ); ?></th>
+				<td>
+					<label><input type="checkbox" name="tahan_tanggungan" value="1" aria-describedby="pikat-tahan-bantuan" <?php checked( $lama['tahan_tanggungan'] ?? (bool) Pengaturan\nilai( 'pikat_tahan_tanggungan' ) ); ?>> <?php esc_html_e( 'Peminjam yang punya tanggungan belum bisa mengajukan', 'pikat-pinjam-alat' ); ?></label>
+					<p class="description" id="pikat-tahan-bantuan"><?php esc_html_e( 'Tanggungan artinya unit terlambat, unit hilang, atau kelengkapan yang belum beres. Hanya untuk golongan Anggota, dan lepas sendiri begitu beres. Petugas tetap bisa menyerahkan alat langsung.', 'pikat-pinjam-alat' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="pikat-sanksi"><?php esc_html_e( 'Lama sanksi (jam)', 'pikat-pinjam-alat' ); ?></label></th>
+				<td>
+					<input type="number" class="small-text" id="pikat-sanksi" name="sanksi_jam" min="0" max="<?php echo (int) Pengaturan\MAKS_SANKSI; ?>" required aria-describedby="pikat-sanksi-bantuan" value="<?php echo esc_attr( $lama['sanksi_jam'] ?? (string) Pengaturan\nilai( 'pikat_sanksi_jam' ) ); ?>">
+					<p class="description" id="pikat-sanksi-bantuan"><?php esc_html_e( 'Setelah mengembalikan unit yang terlambat, peminjam golongan Anggota belum bisa mengajukan selama ini. Isi 0 untuk tanpa sanksi. Mengubahnya tidak mengubah sanksi yang sudah berjalan.', 'pikat-pinjam-alat' ); ?></p>
+				</td>
+			</tr>
 		</table>
 		<p><button type="submit" class="button"><?php esc_html_e( 'Simpan pengaturan', 'pikat-pinjam-alat' ); ?></button></p>
 	<?php

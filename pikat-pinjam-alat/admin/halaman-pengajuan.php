@@ -164,7 +164,7 @@ function tampilkan_form_ambil( int $id, array $siap ): void {
 	tutup_form();
 }
 
-function tampilkan_form_alasan( string $aksi, int $id, string $judul, string $penjelasan, string $tombol ): void {
+function tampilkan_form_alasan( string $aksi, int $id, string $judul, string $penjelasan, string $tombol, int $maksimal = 500 ): void {
 	$lama = isian_lama( $aksi );
 	?>
 	<h2><?php echo esc_html( $judul ); ?></h2>
@@ -172,7 +172,7 @@ function tampilkan_form_alasan( string $aksi, int $id, string $judul, string $pe
 	<?php buka_form( $aksi, array( 'id' => $id ) ); ?>
 		<div class="pikat-isi">
 			<label for="pikat-alasan"><?php esc_html_e( 'Alasan', 'pikat-pinjam-alat' ); ?></label>
-			<input type="text" id="pikat-alasan" name="alasan" maxlength="500" required value="<?php echo esc_attr( $lama['alasan'] ?? '' ); ?>">
+			<input type="text" id="pikat-alasan" name="alasan" maxlength="<?php echo (int) $maksimal; ?>" required value="<?php echo esc_attr( $lama['alasan'] ?? '' ); ?>">
 		</div>
 		<button type="submit" class="pikat-tombol pikat-bahaya"><?php echo esc_html( $tombol ); ?></button>
 	<?php

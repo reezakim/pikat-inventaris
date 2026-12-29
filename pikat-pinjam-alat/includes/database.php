@@ -11,7 +11,7 @@ use Pikat\Pemasangan;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '7';
+const VERSI = '8';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -45,6 +45,9 @@ function perbarui_struktur(): void {
 		// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
 		if ( struktur_lengkap() && penyerahan_boleh_kosong() ) {
 			isi_jenis_unit();
+			if ( (int) get_option( 'pikat_versi_db' ) < 8 ) {
+				anggap_sudah_ditegur();
+			}
 			Pemasangan\pasang_role();
 			update_option( 'pikat_versi_db', VERSI );
 		}
@@ -130,6 +133,15 @@ function penyerahan_boleh_kosong(): bool {
 }
 
 /** Kolomnya ikut dicek, karena pembaruan plugin sering hanya menambah kolom di tabel lama. */
+/**
+ * Pinjaman yang sudah terlambat sebelum ada email tidak dikirimi lagi. Tanpa ini, pemeriksa
+ * yang pertama akan mengirimi semuanya sekaligus. Petugas menagihnya lewat tindak lanjut.
+ */
+function anggap_sudah_ditegur(): void {
+	global $wpdb;
+	tulis( static fn() => $wpdb->query( $wpdb->prepare( "UPDATE %i SET ditegur_untuk = tenggat WHERE status = 'dipinjam' AND tenggat < %s AND ditegur_untuk IS NULL", tabel( 'pinjaman' ), current_time( 'mysql', true ) ) ) );
+}
+
 function struktur_lengkap(): bool {
 	global $wpdb;
 	foreach ( struktur() as $nama => $sql ) {
@@ -212,6 +224,11 @@ function struktur(): array {
   diperiksa_oleh bigint(20) unsigned NULL,
   hasil_periksa varchar(20) NULL,
   catatan text NULL,
+  diingatkan_untuk datetime NULL,
+  ditegur_untuk datetime NULL,
+  dilepas_pada datetime NULL,
+  dilepas_oleh bigint(20) unsigned NULL,
+  alasan_dilepas varchar(255) NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY kunci_unit_id (kunci_unit_id),
   KEY unit_id (unit_id),
@@ -317,6 +334,36 @@ function struktur(): array {
   PRIMARY KEY  (id),
   UNIQUE KEY pengajuan_jenis (pengajuan_id,jenis_id),
   KEY jenis_id (jenis_id)
+) ENGINE=InnoDB {$c};",
+		'tambah_waktu'         => "CREATE TABLE {$p}tambah_waktu (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  pinjaman_id bigint(20) unsigned NOT NULL,
+  kunci_pinjaman_id bigint(20) unsigned NULL,
+  tenggat_lama datetime NOT NULL,
+  tenggat_diminta datetime NOT NULL,
+  tenggat_diberikan datetime NULL,
+  alasan varchar(255) NOT NULL,
+  status varchar(20) NOT NULL DEFAULT 'menunggu',
+  jawaban varchar(255) NULL,
+  dibuat_pada datetime NOT NULL,
+  diputus_pada datetime NULL,
+  diputus_oleh bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY kunci_pinjaman_id (kunci_pinjaman_id),
+  KEY pinjaman_id (pinjaman_id)
+) ENGINE=InnoDB {$c};",
+		'sanksi'               => "CREATE TABLE {$p}sanksi (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  peminjam_id bigint(20) unsigned NOT NULL,
+  pinjaman_id bigint(20) unsigned NOT NULL,
+  mulai datetime NOT NULL,
+  sampai datetime NOT NULL,
+  dicabut_pada datetime NULL,
+  dicabut_oleh bigint(20) unsigned NULL,
+  alasan_cabut varchar(255) NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY pinjaman_id (pinjaman_id),
+  KEY peminjam_sampai (peminjam_id,sampai)
 ) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
