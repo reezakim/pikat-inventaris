@@ -1,0 +1,219 @@
+<?php
+/**
+ * Struktur tabel, transaksi, dan log.
+ */
+
+namespace Pikat\Database;
+
+use Pikat\Gagal;
+
+defined( 'ABSPATH' ) || exit;
+
+/** Naikkan setiap kali struktur tabel berubah. */
+const VERSI = '1';
+
+/** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
+const KODE_GANDA = 1062;
+
+function tabel( string $nama ): string {
+	global $wpdb;
+	return $wpdb->prefix . 'pikat_' . $nama;
+}
+
+/**
+ * Hook aktivasi tidak berjalan saat plugin diperbarui, jadi versinya dicek
+ * setiap plugin dimuat.
+ */
+function perbarui_struktur(): void {
+	if ( VERSI === get_option( 'pikat_versi_db' ) ) {
+		return;
+	}
+	buat_tabel();
+	// Kalau ada tabel yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
+	if ( semua_tabel_ada() ) {
+		update_option( 'pikat_versi_db', VERSI );
+	}
+}
+
+/**
+ * @return array Perubahan yang dilakukan dbDelta(). Kosong berarti sudah sesuai.
+ */
+function buat_tabel(): array {
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	return dbDelta( array_values( struktur() ) );
+}
+
+function semua_tabel_ada(): bool {
+	global $wpdb;
+	foreach ( array_keys( struktur() ) as $nama ) {
+		if ( null === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( tabel( $nama ) ) ) ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * dbDelta() membaca SQL sebagai teks. Dua spasi setelah PRIMARY KEY dan satu
+ * kolom per baris bukan soal gaya, tanpa itu perubahannya salah terbaca.
+ *
+ * @return array<string, string> Nama tabel => SQL.
+ */
+function struktur(): array {
+	global $wpdb;
+	$p = $wpdb->prefix . 'pikat_';
+	$c = $wpdb->get_charset_collate();
+
+	return array(
+		'tempat'           => "CREATE TABLE {$p}tempat (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  nama varchar(191) NOT NULL,
+  aktif tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY  (id),
+  UNIQUE KEY nama (nama)
+) ENGINE=InnoDB {$c};",
+		'unit'             => "CREATE TABLE {$p}unit (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  nomor varchar(100) NOT NULL,
+  nama varchar(191) NOT NULL,
+  tempat_asal_id bigint(20) unsigned NOT NULL,
+  tempat_sekarang_id bigint(20) unsigned NOT NULL,
+  kondisi varchar(20) NOT NULL DEFAULT 'baik',
+  catatan text NULL,
+  dibuat_pada datetime NOT NULL,
+  diarsipkan_pada datetime NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY nomor (nomor)
+) ENGINE=InnoDB {$c};",
+		'kelengkapan_unit' => "CREATE TABLE {$p}kelengkapan_unit (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  unit_id bigint(20) unsigned NOT NULL,
+  nama varchar(191) NOT NULL,
+  jumlah int(10) unsigned NOT NULL DEFAULT 1,
+  PRIMARY KEY  (id),
+  UNIQUE KEY unit_nama (unit_id,nama)
+) ENGINE=InnoDB {$c};",
+		'log'              => "CREATE TABLE {$p}log (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  aksi varchar(50) NOT NULL,
+  objek varchar(50) NOT NULL,
+  objek_id bigint(20) unsigned NOT NULL,
+  data longtext NULL,
+  dibuat_pada datetime NOT NULL,
+  PRIMARY KEY  (id),
+  KEY objek (objek,objek_id)
+) ENGINE=InnoDB {$c};",
+	);
+}
+
+/**
+ * Semua langkah di dalam $kerja tersimpan bersama atau tidak sama sekali.
+ */
+function transaksi( callable $kerja ): mixed {
+	global $wpdb;
+	if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+		throw gagal_simpan();
+	}
+	try {
+		$hasil = $kerja();
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			throw gagal_simpan();
+		}
+		return $hasil;
+	} catch ( \Throwable $e ) {
+		$wpdb->query( 'ROLLBACK' );
+		throw $e;
+	}
+}
+
+/**
+ * @param string $pesan_ganda Pesan untuk petugas kalau melanggar kunci unik.
+ * @return int ID baris baru.
+ */
+function sisip( string $tabel, array $data, string $pesan_ganda = '' ): int {
+	global $wpdb;
+	tulis( static fn() => $wpdb->insert( tabel( $tabel ), $data ), $pesan_ganda );
+	return (int) $wpdb->insert_id;
+}
+
+/**
+ * @return int Jumlah baris yang berubah.
+ */
+function perbarui( string $tabel, array $data, array $syarat, string $pesan_ganda = '' ): int {
+	global $wpdb;
+	return tulis( static fn() => $wpdb->update( tabel( $tabel ), $data, $syarat ), $pesan_ganda );
+}
+
+function hapus( string $tabel, array $syarat ): int {
+	global $wpdb;
+	return tulis( static fn() => $wpdb->delete( tabel( $tabel ), $syarat ) );
+}
+
+/**
+ * $wpdb tidak melempar exception, hasilnya cuma false. Semua penulisan lewat
+ * sini supaya tidak ada langkah gagal yang terlewat dan tetap di-COMMIT.
+ */
+function tulis( callable $kueri, string $pesan_ganda = '' ): int {
+	global $wpdb;
+
+	// Error yang tercetak ke layar akan merusak redirect setelah form diproses.
+	$sudah_diam = $wpdb->suppress_errors( true );
+	$hasil      = $kueri();
+	$kode       = false === $hasil ? kode_error() : 0;
+	$wpdb->suppress_errors( $sudah_diam );
+
+	if ( false !== $hasil ) {
+		return (int) $hasil;
+	}
+	if ( KODE_GANDA === $kode && '' !== $pesan_ganda ) {
+		throw new Gagal( $pesan_ganda );
+	}
+	if ( ! $sudah_diam ) {
+		// Hanya pesan error, bukan isi kuerinya, karena kueri bisa memuat nama peminjam.
+		error_log( 'PIKAT gagal menyimpan, kode ' . $kode ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+	}
+	throw gagal_simpan();
+}
+
+function kode_error(): int {
+	global $wpdb;
+	return $wpdb->dbh instanceof \mysqli ? mysqli_errno( $wpdb->dbh ) : 0;
+}
+
+/**
+ * Mengambil satu baris dan menguncinya sampai transaksi selesai. Petugas lain
+ * yang mengurus baris yang sama otomatis menunggu.
+ */
+function kunci_baris( string $tabel, int $id, string $pesan_kosong ): object {
+	global $wpdb;
+	$sudah_diam = $wpdb->suppress_errors( true );
+	$baris      = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d FOR UPDATE', tabel( $tabel ), $id ) );
+	$wpdb->suppress_errors( $sudah_diam );
+	if ( ! $baris ) {
+		throw '' === $wpdb->last_error ? new Gagal( $pesan_kosong ) : gagal_simpan();
+	}
+	return $baris;
+}
+
+/**
+ * Jejak siapa, kapan, dan apa (U-1). Jangan menaruh nama peminjam di $data,
+ * cukup ID pinjamannya, supaya data pribadi tidak tersebar di dua tempat.
+ */
+function catat( string $aksi, string $objek, int $objek_id, array $data = array() ): void {
+	sisip(
+		'log',
+		array(
+			'user_id'     => get_current_user_id(),
+			'aksi'        => $aksi,
+			'objek'       => $objek,
+			'objek_id'    => $objek_id,
+			'data'        => $data ? wp_json_encode( $data ) : null,
+			'dibuat_pada' => current_time( 'mysql', true ),
+		)
+	);
+}
+
+function gagal_simpan(): Gagal {
+	return new Gagal( __( 'Data belum tersimpan karena ada gangguan di database. Coba lagi sebentar.', 'pikat-pinjam-alat' ) );
+}

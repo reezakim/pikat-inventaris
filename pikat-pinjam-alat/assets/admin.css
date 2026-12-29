@@ -1,0 +1,52 @@
+/* Mengikuti gaya wp-admin. Isinya hanya yang tidak disediakan WordPress. */
+
+.pikat-tombol {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pikat-baris {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 32em;
+	margin-bottom: 8px;
+}
+
+.pikat-baris input[type="text"] {
+	flex: 1;
+	min-width: 0;
+}
+
+.pikat-baris input[type="number"] {
+	flex: 0 0 5.5em;
+	width: 5.5em;
+}
+
+@media screen and (max-width: 782px) {
+	/*
+	 * Bawaan WordPress menyembunyikan kolom di HP sampai barisnya dibuka.
+	 * Petugas butuh status dan tombolnya langsung, jadi semua ditampilkan.
+	 */
+	.pikat-tabel thead {
+		display: none;
+	}
+
+	.wp-list-table.pikat-tabel tr td,
+	.wp-list-table.pikat-tabel tr:not(.inline-edit-row):not(.no-items) td:not(.column-primary) {
+		display: block;
+		box-sizing: border-box;
+		width: auto;
+		padding: 6px 12px 6px 35%;
+	}
+
+	.wp-list-table.pikat-tabel tr td.column-primary {
+		padding: 12px 12px 6px;
+	}
+
+	.wp-list-table.pikat-tabel tr td:not(.column-primary)::before {
+		left: 12px;
+		width: 30%;
+	}
+}

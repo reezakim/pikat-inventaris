@@ -5,10 +5,13 @@
 
 namespace Pikat\Pemasangan;
 
+use Pikat\Database;
+
 defined( 'ABSPATH' ) || exit;
 
 function aktifkan(): void {
 	pasang_role();
+	Database\perbarui_struktur();
 }
 
 /**

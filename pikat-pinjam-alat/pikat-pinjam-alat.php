@@ -17,11 +17,21 @@ defined( 'ABSPATH' ) || exit;
 define( 'PIKAT_VERSI', '0.1.0' );
 define( 'PIKAT_FILE', __FILE__ );
 
+require_once __DIR__ . '/includes/gagal.php';
+require_once __DIR__ . '/includes/teks.php';
+require_once __DIR__ . '/includes/database.php';
+require_once __DIR__ . '/includes/tempat.php';
+require_once __DIR__ . '/includes/unit.php';
 require_once __DIR__ . '/includes/pemasangan.php';
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\Pemasangan\\aktifkan' );
+add_action( 'plugins_loaded', __NAMESPACE__ . '\\Database\\perbarui_struktur' );
 
 // Pengunjung biasa tidak butuh kode dashboard, jadi tidak perlu ikut dimuat.
 if ( is_admin() ) {
+	require_once __DIR__ . '/admin/bantuan.php';
+	require_once __DIR__ . '/admin/aksi.php';
+	require_once __DIR__ . '/admin/halaman-unit.php';
+	require_once __DIR__ . '/admin/halaman-tempat.php';
 	require_once __DIR__ . '/admin/menu.php';
 }
