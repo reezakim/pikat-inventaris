@@ -153,6 +153,12 @@ function pendaftaran_ditolak( object $baris ): void {
 	kirim_ke_peminjam( $baris, __( 'Pendaftaranmu ditolak', 'pikat-pinjam-alat' ), $isi, 'pendaftaran', (int) $baris->id );
 }
 
+/** Tanpa kata sandinya. Gunanya supaya orangnya tahu kalau ini bukan permintaannya. */
+function sandi_diganti( object $orang ): void {
+	$isi = __( 'Kata sandimu baru saja diganti petugas. Kalau bukan kamu yang memintanya, segera hubungi petugas.', 'pikat-pinjam-alat' );
+	kirim_ke_peminjam( $orang, __( 'Kata sandimu diganti', 'pikat-pinjam-alat' ), $isi, 'peminjam', (int) $orang->id );
+}
+
 function waktu_diminta( int $id ): void {
 	$waktu = TambahWaktu\ambil( $id );
 	/* translators: %s: nama jenis. */

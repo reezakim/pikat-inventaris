@@ -2,7 +2,8 @@
 /**
  * Enam orang berebut pada saat yang sama: menyerahkan unit yang sama (A-10), menyetujui
  * unit yang sama (J-8), melewati batas per orang dengan pengajuan bersamaan (J-5), dan
- * meminta tambah waktu untuk pinjaman yang sama (W-1). Terakhir, enam pemeriksa tenggat
+ * meminta tambah waktu untuk pinjaman yang sama (W-1), menerima pendaftaran yang sama (P-8),
+ * dan mendaftar dengan nama pengguna yang sama (P-3). Terakhir, enam pemeriksa tenggat
  * berjalan bersamaan dan setiap pinjaman hanya boleh dikirimi satu email (N-3).
  *
  * Jalankan dari folder plugin-pikat:
@@ -10,7 +11,7 @@
  *
  * Dipisah dari jalankan.php karena satu proses PHP tidak bisa berebut dengan
  * dirinya sendiri. Setiap petugas adalah proses wp tersendiri. Tabelnya
- * berawalan tes_balapan_pikat_, jadi data asli tidak tersentuh.
+ * berawalan tes_balapan_pikat_, termasuk tabel akunnya, jadi data asli tidak tersentuh.
  */
 
 namespace Pikat\Tes\Balapan;
@@ -21,6 +22,7 @@ use Pikat\Jenis;
 use Pikat\Gagal;
 use Pikat\Pemeriksa;
 use Pikat\Peminjam;
+use Pikat\Pendaftaran;
 use Pikat\Pengajuan;
 use Pikat\Pengaturan;
 use Pikat\Pinjaman;
@@ -45,6 +47,8 @@ const LOMBA = array(
 	'setujui'  => 'sudah disiapkan untuk pengajuan lain',
 	'ajukan'   => 'paling banyak 1 per orang',
 	'minta'    => 'masih menunggu',
+	'terima'   => 'sudah diurus',
+	'daftar'   => 'sudah dipakai akun lain',
 );
 
 /** Pinjaman yang sudah lewat tenggat, diperebutkan enam pemeriksa sekaligus. */
@@ -89,6 +93,55 @@ function ajukan( int $ronde ): void {
 /** Enam permintaan tambah waktu untuk pinjaman yang sama (W-1). */
 function minta( int $ronde ): void {
 	TambahWaktu\minta( TERLAMBAT + $ronde, PETUGAS + RONDE + 1, ( new \DateTimeImmutable( '+3 days', wp_timezone() ) )->format( 'Y-m-d\TH:i' ), 'Balapan' );
+}
+
+/** Enam petugas menerima pendaftaran yang sama. */
+function terima( int $ronde ): void {
+	Pendaftaran\terima( $ronde );
+}
+
+/** Enam orang berbeda mendaftar dengan nama pengguna yang sama. Kolomnya di WordPress tidak unik. */
+function daftar( int $ronde, int $ke ): void {
+	mendaftar( 'balapan.' . $ronde, "BARU-$ronde-$ke" );
+}
+
+function mendaftar( string $username, string $identitas ): void {
+	Pendaftaran\daftar(
+		array(
+			'nama'       => 'Contoh ' . $identitas,
+			'identitas'  => $identitas,
+			'kelompok'   => 'Balapan',
+			'whatsapp'   => '081200000001',
+			'username'   => $username,
+			'sandi'      => 'rahasia-123',
+			'sandi_lagi' => 'rahasia-123',
+		)
+	);
+}
+
+/** Setiap proses memakai salinan tabel akun, jadi tidak ada akun yang tertinggal di situs asli. */
+function alihkan_akun(): void {
+	global $wpdb;
+	// WordPress menyimpan jumlah akun di tabel opsi, yang tidak ikut dialihkan.
+	add_filter( 'pre_update_option_user_count', static fn( $baru, $lama ) => $lama, 10, 2 );
+	foreach ( array( 'users', 'usermeta' ) as $nama ) {
+		$wpdb->$nama = PREFIX . 'pikat_akun_' . $nama;
+	}
+}
+
+/** Harus sebelum alihkan_akun(), karena bentuknya disalin dari tabel asli. */
+function salin_tabel_akun(): void {
+	global $wpdb;
+	foreach ( array( 'users', 'usermeta' ) as $nama ) {
+		$wpdb->query( $wpdb->prepare( 'CREATE TABLE %i LIKE %i', PREFIX . 'pikat_akun_' . $nama, $wpdb->$nama ) );
+	}
+	// Jauh dari nomor akun asli, supaya tidak tertukar dengan administrator yang menjalankan tes.
+	$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i AUTO_INCREMENT = 5000', PREFIX . 'pikat_akun_users' ) );
+}
+
+function jumlah_akun(): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->users ) );
 }
 
 function tunggu( float $sampai ): void {
@@ -183,6 +236,9 @@ function siapkan(): void {
 		Peminjam\tambah( array( 'nama' => 'Contoh ' . $i ) + ( $i > PETUGAS + RONDE ? array( 'email' => 'contoh@contoh.test' ) : array() ) );
 	}
 	siapkan_pinjaman( PETUGAS + RONDE + 1 );
+	for ( $i = 1; $i <= RONDE; $i++ ) {
+		mendaftar( 'pendaftar.' . $i, 'LAMA-' . $i );
+	}
 	for ( $i = 0; $i < RONDE * PETUGAS; $i++ ) {
 		Pengajuan\ajukan(
 			$i % PETUGAS + 1,
@@ -215,6 +271,8 @@ function pimpin(): void {
 	hapus_tabel();
 	register_shutdown_function( __NAMESPACE__ . '\\hapus_tabel' );
 	Database\buat_tabel();
+	salin_tabel_akun();
+	alihkan_akun();
 	siapkan();
 	$semula  = array_map( __NAMESPACE__ . '\\jumlah', array( 'peminjam', 'pengajuan', 'pinjaman' ) );
 	$jawaban = balapkan();
@@ -236,12 +294,13 @@ function pimpin(): void {
 		\WP_CLI::error( 'Setiap pinjaman harusnya dikirimi tepat satu email.' );
 	}
 	// Yang kalah tidak boleh meninggalkan apa pun.
-	$nyata   = array_map( __NAMESPACE__ . '\\jumlah', array( 'pinjaman', 'kelengkapan_pinjaman', 'peminjam', 'pengajuan', 'pengajuan_isi', 'tambah_waktu' ) );
-	$harapan = array( $semula[2] + RONDE * 2, RONDE, $semula[0] + RONDE, $semula[1] + RONDE, $semula[1] + RONDE, RONDE );
+	$nyata   = array_map( __NAMESPACE__ . '\\jumlah', array( 'pinjaman', 'kelengkapan_pinjaman', 'peminjam', 'pengajuan', 'pengajuan_isi', 'tambah_waktu', 'pendaftaran' ) );
+	$nyata[] = jumlah_akun();
+	$harapan = array( $semula[2] + RONDE * 2, RONDE, $semula[0] + RONDE * 2, $semula[1] + RONDE, $semula[1] + RONDE, RONDE, RONDE, RONDE * 2 );
 	if ( ! $beres || $harapan !== $nyata ) {
 		\WP_CLI::error( 'Jumlah barisnya harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );
 	}
-	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, dan setiap yang terlambat dikirimi satu email.' );
+	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, dan setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun.' );
 }
 
 $GLOBALS['wpdb']->prefix = PREFIX;
@@ -254,6 +313,7 @@ foreach ( Pengaturan\BAWAAN as $opsi => $bawaan ) {
 wp_set_current_user( (int) get_users( array( 'role' => 'administrator', 'fields' => 'ID', 'number' => 1 ) )[0] );
 
 if ( 'petugas' === ( $args[0] ?? '' ) ) {
+	alihkan_akun();
 	jadi_petugas( (float) $args[1], (int) $args[2] );
 } else {
 	pimpin();

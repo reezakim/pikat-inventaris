@@ -115,6 +115,46 @@ function murni_peminjam( \WP_User $user ): bool {
 	return array( ROLE ) === array_keys( array_filter( $user->caps ) ) && ! is_super_admin( $user->ID );
 }
 
+function pesan_izin_lain(): string {
+	return __( 'Akun ini punya izin lain. Minta admin situs yang mengganti kata sandinya.', 'pikat-pinjam-alat' );
+}
+
+/**
+ * Untuk yang lupa kata sandi dan tidak punya email (P-10). Semua login lamanya ikut keluar,
+ * karena kuki WordPress terikat ke kata sandinya.
+ *
+ * @return array{username: string, sandi: string} Sandinya tidak disimpan di mana pun, jadi
+ *         harus langsung ditampilkan.
+ */
+function sandi_baru( int $peminjam_id ): array {
+	$sandi = wp_generate_password( 12, false );
+	$hasil = Database\transaksi(
+		static function () use ( $peminjam_id, $sandi ): array {
+			$orang = Peminjam\kunci_aktif( $peminjam_id );
+			if ( null === $orang->user_id ) {
+				/* translators: %s: nama peminjam. */
+				throw new Gagal( sprintf( __( '%s belum punya akun.', 'pikat-pinjam-alat' ), $orang->nama ) );
+			}
+			$user = get_userdata( (int) $orang->user_id );
+			if ( ! $user ) {
+				throw new Gagal( __( 'Akunnya tidak ditemukan. Hubungi admin situs.', 'pikat-pinjam-alat' ) );
+			}
+			// Tanpa ini, petugas bisa mengambil alih akun administrator yang terhubung ke data peminjam.
+			if ( ! murni_peminjam( $user ) ) {
+				throw new Gagal( pesan_izin_lain() );
+			}
+			Database\catat( 'sandi_baru', 'peminjam', $peminjam_id, array( 'user_id' => $user->ID ) );
+			wp_set_password( $sandi, $user->ID );
+			return array( $orang, $user->user_login );
+		}
+	);
+	Email\sandi_diganti( $hasil[0] );
+	return array(
+		'username' => $hasil[1],
+		'sandi'    => $sandi,
+	);
+}
+
 /** @return bool false kalau emailnya dipakai akun lain. Lupa kata sandi baru berjalan setelah ini terpasang. */
 function pasang_email( int $user_id, string $email ): bool {
 	// Akunnya belum pernah punya email, jadi tidak ada yang perlu diberi tahu bahwa emailnya berubah.

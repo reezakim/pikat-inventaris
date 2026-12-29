@@ -28,6 +28,9 @@ function halaman_peminjam(): void {
 		case 'arsipkan':
 			tampilkan_arsip_peminjam( angka_alamat( 'id' ) );
 			break;
+		case 'sandi-baru':
+			tampilkan_sandi_baru( angka_alamat( 'id' ) );
+			break;
 		case 'periksa-daftar':
 			tampilkan_periksa_pendaftaran( angka_alamat( 'id' ) );
 			break;
@@ -231,6 +234,11 @@ function tampilkan_akun( object $orang ): void {
 		$user = get_userdata( (int) $orang->user_id );
 		/* translators: %s: nama pengguna. */
 		echo '<p>' . esc_html( $user ? sprintf( __( 'Bisa masuk dan mengajukan sendiri sebagai %s.', 'pikat-pinjam-alat' ), $user->user_login ) : __( 'Akunnya tidak ditemukan. Hubungi admin situs.', 'pikat-pinjam-alat' ) ) . '</p>';
+		if ( $user && Akun\murni_peminjam( $user ) ) {
+			tombol( alamat( 'peminjam', array( 'tampil' => 'sandi-baru', 'id' => $orang->id ) ), __( 'Buat kata sandi baru', 'pikat-pinjam-alat' ) );
+		} elseif ( $user ) {
+			echo '<p class="pikat-redup">' . esc_html( Akun\pesan_izin_lain() ) . '</p>';
+		}
 		return;
 	}
 	$lama = isian_lama( 'pikat_buat_akun' );
@@ -318,6 +326,34 @@ function tampilkan_arsip_peminjam( int $id ): void {
 		<?php buka_form( 'pikat_arsipkan_peminjam', array( 'id' => $id ) ); ?>
 			<div class="pikat-deret">
 				<button type="submit" class="pikat-tombol pikat-bahaya"><?php esc_html_e( 'Ya, arsipkan', 'pikat-pinjam-alat' ); ?></button>
+				<?php tombol( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
+			</div>
+		<?php tutup_form(); ?>
+	</div>
+	<?php
+}
+
+/** Halaman tersendiri yang menyebut nama orangnya, karena salah orang berarti mengeluarkan orang lain dari akunnya. */
+function tampilkan_sandi_baru( int $id ): void {
+	$orang = peminjam_atau_pesan( $id );
+	if ( ! $orang ) {
+		return;
+	}
+	$user = null === $orang->user_id || null !== $orang->diarsipkan_pada ? false : get_userdata( (int) $orang->user_id );
+	if ( ! $user || ! Akun\murni_peminjam( $user ) ) {
+		tampilkan_peminjam( $id );
+		return;
+	}
+	?>
+	<div class="pikat-halaman">
+		<h1><?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( 'Buat kata sandi baru untuk %s?', 'pikat-pinjam-alat' ), Peminjam\sebutan( $orang->nama, $orang->kelompok ) ) ); ?></h1>
+		<p><?php /* translators: %s: nama pengguna. */ echo esc_html( sprintf( __( 'Kata sandi lama akun %s langsung tidak berlaku, dan orangnya keluar dari semua perangkat. Kata sandi barunya tampil sekali untuk kamu berikan langsung ke orangnya.', 'pikat-pinjam-alat' ), $user->user_login ) ); ?></p>
+		<?php if ( $user->user_email ) : ?>
+		<p><?php esc_html_e( 'Akun ini punya email, jadi orangnya juga bisa memakai Lupa kata sandi sendiri di halaman masuk.', 'pikat-pinjam-alat' ); ?></p>
+		<?php endif; ?>
+		<?php buka_form( 'pikat_sandi_baru', array( 'id' => $id ) ); ?>
+			<div class="pikat-deret">
+				<button type="submit" class="pikat-tombol pikat-bahaya"><?php esc_html_e( 'Ya, buat yang baru', 'pikat-pinjam-alat' ); ?></button>
 				<?php tombol( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
 			</div>
 		<?php tutup_form(); ?>

@@ -53,6 +53,7 @@ function daftar_aksi(): array {
 		'pikat_pulihkan_peminjam'  => __NAMESPACE__ . '\\tangani_pulihkan_peminjam',
 		'pikat_buat_akun'          => __NAMESPACE__ . '\\tangani_buat_akun',
 		'pikat_hubungkan_akun'     => __NAMESPACE__ . '\\tangani_hubungkan_akun',
+		'pikat_sandi_baru'         => __NAMESPACE__ . '\\tangani_sandi_baru',
 		'pikat_pilih_daftar'       => __NAMESPACE__ . '\\tangani_pilih_daftar',
 		'pikat_terima_daftar'      => __NAMESPACE__ . '\\tangani_terima_daftar',
 		'pikat_tolak_daftar'       => __NAMESPACE__ . '\\tangani_tolak_daftar',
@@ -788,6 +789,23 @@ function tangani_hubungkan_akun(): void {
 		$halaman,
 		$halaman,
 		$isian
+	);
+}
+
+function tangani_sandi_baru(): void {
+	pastikan_boleh( 'pikat_sandi_baru' );
+	$id      = kiriman_angka( 'id' );
+	$halaman = alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_sandi_baru',
+		static function () use ( $id ): string {
+			$akun = Akun\sandi_baru( $id );
+			/* translators: 1: nama pengguna, 2: kata sandi. */
+			return sprintf( __( 'Kata sandi baru untuk %1$s: %2$s (catat sekarang, hanya tampil sekali)', 'pikat-pinjam-alat' ), $akun['username'], $akun['sandi'] );
+		},
+		$halaman,
+		$halaman
 	);
 }
 
