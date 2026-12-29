@@ -10,11 +10,14 @@ use Pikat\Admin;
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/gambar.php';
+require_once __DIR__ . '/katalog.php';
+require_once __DIR__ . '/pinjaman-saya.php';
+require_once __DIR__ . '/pantau.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
-const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari' );
+const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori' );
 
-/** @return array<string, array{judul: string, izin: string, isi: callable}> */
+/** @return array<string, array{judul: string, izin: string, isi: callable, angka?: callable}> */
 function daftar_bagian(): array {
 	return array(
 		'meja'     => array(
@@ -37,13 +40,49 @@ function daftar_bagian(): array {
 			'izin'  => 'pikat_kelola',
 			'isi'   => 'Pikat\\Admin\\tampilkan_halaman_tempat',
 		),
+		'pantau' => array(
+			'judul' => __( 'Pinjaman', 'pikat-pinjam-alat' ),
+			'izin'  => 'pikat_pantau',
+			'isi'   => __NAMESPACE__ . '\\halaman_pantau',
+		),
+		'pantau-barang' => array(
+			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
+			'izin'  => 'pikat_pantau',
+			'isi'   => __NAMESPACE__ . '\\halaman_pantau_barang',
+		),
+		'katalog' => array(
+			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
+			'izin'  => 'pikat_ajukan',
+			'isi'   => __NAMESPACE__ . '\\halaman_katalog',
+		),
+		'pinjaman-saya' => array(
+			'judul' => __( 'Pinjaman saya', 'pikat-pinjam-alat' ),
+			'izin'  => 'pikat_ajukan',
+			'isi'   => __NAMESPACE__ . '\\halaman_pinjaman_saya',
+			'angka' => __NAMESPACE__ . '\\jumlah_urusan',
+		),
 	);
 }
 
-/** Bagian yang diminta alamatnya. Yang tidak dikenal kembali ke Meja. */
-function bagian_sekarang(): string {
+/** Yang tampil di menu orang ini. Petugas sudah melihat isi halaman pantau di Meja dan Barang, jadi tidak ditawarkan dua kali. */
+function menu_orang(): array {
+	$petugas = current_user_can( 'pikat_kelola' );
+	return array_filter(
+		daftar_bagian(),
+		static fn( $b ) => current_user_can( $b['izin'] ) && ! ( $petugas && 'pikat_pantau' === $b['izin'] )
+	);
+}
+
+/** Kosong kalau alamatnya tidak menyebut bagian yang dikenal. */
+function bagian_diminta(): string {
 	$bagian = Admin\teks_alamat( 'bagian' );
-	return isset( daftar_bagian()[ $bagian ] ) ? $bagian : 'meja';
+	return isset( daftar_bagian()[ $bagian ] ) ? $bagian : '';
+}
+
+/** Tanpa bagian di alamatnya, setiap orang mendarat di bagian pertamanya sendiri. */
+function bagian_sekarang(): string {
+	$diminta = bagian_diminta();
+	return '' !== $diminta ? $diminta : ( array_key_first( menu_orang() ) ?? 'meja' );
 }
 
 /** Dicek di server untuk setiap bagian (H-7). Menyembunyikan menunya saja tidak cukup. */
@@ -98,7 +137,7 @@ function tampilkan_situs(): void {
 	tampilkan_kepala( 'boleh' === $keadaan ? $bagian : '' );
 	echo '<main class="pikat-dalam" id="pikat-isi">';
 	match ( $keadaan ) {
-		'masuk'   => tampilkan_form_masuk( $bagian ),
+		'masuk'   => tampilkan_form_masuk(),
 		'ditolak' => tampilkan_ditolak(),
 		'boleh'   => daftar_bagian()[ $bagian ]['isi'](),
 	};
@@ -113,10 +152,9 @@ function tampilkan_kepala( string $aktif ): void {
 			<img src="<?php echo esc_url( plugins_url( 'assets/pikat-logo-putih.svg', PIKAT_FILE ) ); ?>" alt="PIKAT">
 			<?php if ( '' !== $aktif ) : ?>
 			<nav class="pikat-menu" aria-label="<?php esc_attr_e( 'Menu PIKAT', 'pikat-pinjam-alat' ); ?>">
-				<?php foreach ( daftar_bagian() as $kode => $bagian ) : ?>
-					<?php if ( current_user_can( $bagian['izin'] ) ) : ?>
-				<a href="<?php echo esc_url( Admin\alamat( $kode ) ); ?>"<?php echo $kode === $aktif ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $bagian['judul'] ); ?></a>
-					<?php endif; ?>
+				<?php foreach ( menu_orang() as $kode => $bagian ) : ?>
+					<?php $angka = isset( $bagian['angka'] ) ? $bagian['angka']() : 0; ?>
+				<a href="<?php echo esc_url( Admin\alamat( $kode ) ); ?>"<?php echo $kode === $aktif ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $bagian['judul'] ); ?><?php echo $angka ? ' <span class="pikat-angka">' . (int) $angka . '</span>' : ''; ?></a>
 				<?php endforeach; ?>
 			</nav>
 			<?php endif; ?>
@@ -131,23 +169,24 @@ function tampilkan_kepala( string $aktif ): void {
 	<?php
 }
 
+/** Tanpa bagian, karena yang masuk berikutnya bisa orang dengan role lain. */
 function alamat_keluar(): string {
-	return wp_logout_url( Admin\alamat( 'meja' ) );
+	return wp_logout_url( Admin\alamat( '' ) );
 }
 
 /** Alamat yang sedang dibuka, supaya setelah masuk orangnya sampai ke tujuan semula. */
-function alamat_sekarang( string $bagian ): string {
-	$isian = array();
+function alamat_sekarang(): string {
+	$isian = array_filter( array( 'pilih' => pilihan_alamat() ) );
 	foreach ( ISIAN_ALAMAT as $kunci ) {
 		$nilai = Admin\teks_alamat( $kunci );
 		if ( '' !== $nilai ) {
 			$isian[ $kunci ] = rawurlencode( $nilai );
 		}
 	}
-	return Admin\alamat( $bagian, $isian );
+	return Admin\alamat( bagian_diminta(), $isian );
 }
 
-function tampilkan_form_masuk( string $bagian ): void {
+function tampilkan_form_masuk(): void {
 	$pesan = array(
 		'gagal' => __( 'Nama pengguna atau kata sandinya salah. Coba lagi.', 'pikat-pinjam-alat' ),
 		'habis' => __( 'Kamu sudah keluar, jadi isian tadi belum tersimpan. Masuk lagi, lalu ulangi.', 'pikat-pinjam-alat' ),
@@ -162,7 +201,7 @@ function tampilkan_form_masuk( string $bagian ): void {
 		?>
 		<form method="post" action="<?php echo esc_url( site_url( 'wp-login.php', 'login_post' ) ); ?>">
 			<input type="hidden" name="pikat_masuk" value="1">
-			<input type="hidden" name="redirect_to" value="<?php echo esc_attr( alamat_sekarang( $bagian ) ); ?>">
+			<input type="hidden" name="redirect_to" value="<?php echo esc_attr( alamat_sekarang() ); ?>">
 			<label class="pikat-isi"><?php esc_html_e( 'Nama pengguna atau email', 'pikat-pinjam-alat' ); ?><input type="text" name="log" autocomplete="username" autocapitalize="off" required></label>
 			<label class="pikat-isi"><?php esc_html_e( 'Kata sandi', 'pikat-pinjam-alat' ); ?><input type="password" name="pwd" autocomplete="current-password" required></label>
 			<label class="pikat-centang"><input type="checkbox" name="rememberme" value="forever"> <?php esc_html_e( 'Ingat saya', 'pikat-pinjam-alat' ); ?></label>
@@ -176,9 +215,17 @@ function tampilkan_form_masuk( string $bagian ): void {
 }
 
 function tampilkan_ditolak(): void {
+	$milik = array_key_first( menu_orang() );
 	?>
 	<h1><?php esc_html_e( 'Akunmu tidak punya izin', 'pikat-pinjam-alat' ); ?></h1>
 	<p><?php esc_html_e( 'Kamu sudah masuk, tapi akunmu tidak punya izin membuka halaman ini. Hubungi admin situs, atau masuk dengan akun lain.', 'pikat-pinjam-alat' ); ?></p>
-	<p><a class="pikat-tombol" href="<?php echo esc_url( alamat_keluar() ); ?>"><?php esc_html_e( 'Keluar', 'pikat-pinjam-alat' ); ?></a></p>
+	<div class="pikat-deret">
+		<?php
+		if ( $milik ) {
+			Admin\tombol( Admin\alamat( $milik ), __( 'Buka halamanku', 'pikat-pinjam-alat' ), true );
+		}
+		Admin\tombol( alamat_keluar(), __( 'Keluar', 'pikat-pinjam-alat' ) );
+		?>
+	</div>
 	<?php
 }

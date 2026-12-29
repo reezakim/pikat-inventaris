@@ -6,6 +6,8 @@
 namespace Pikat\Admin;
 
 use Pikat\Halaman;
+use Pikat\Jenis;
+use Pikat\Pengaturan;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -76,7 +78,29 @@ function tampilkan_menu_dashboard(): void {
 		} else {
 			echo '<p>' . esc_html__( 'Halaman PIKAT tidak ada, mungkin terhapus. Minta admin situs membuatnya lagi dari menu ini.', 'pikat-pinjam-alat' ) . '</p>';
 		}
+		if ( current_user_can( 'manage_options' ) ) {
+			tampilkan_form_pengaturan();
+		}
 		?>
 	</div>
 	<?php
+}
+
+function tampilkan_form_pengaturan(): void {
+	$lama = isian_lama( 'pikat_simpan_pengaturan' );
+	echo '<h2>' . esc_html__( 'Pengaturan', 'pikat-pinjam-alat' ) . '</h2>';
+	buka_form( 'pikat_simpan_pengaturan' );
+	?>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><label for="pikat-batas"><?php esc_html_e( 'Batas unit per jenis', 'pikat-pinjam-alat' ); ?></label></th>
+				<td>
+					<input type="number" class="small-text" id="pikat-batas" name="batas_per_jenis" min="1" max="<?php echo (int) Jenis\MAKS_PER_ORANG; ?>" required aria-describedby="pikat-batas-bantuan" value="<?php echo esc_attr( $lama['batas_per_jenis'] ?? (string) Pengaturan\batas_per_jenis() ); ?>">
+					<p class="description" id="pikat-batas-bantuan"><?php esc_html_e( 'Paling banyak unit dari satu jenis yang boleh diminta dan dibawa satu peminjam golongan Anggota. Jenis yang punya batas sendiri memakai batasnya sendiri.', 'pikat-pinjam-alat' ); ?></p>
+				</td>
+			</tr>
+		</table>
+		<p><button type="submit" class="button"><?php esc_html_e( 'Simpan pengaturan', 'pikat-pinjam-alat' ); ?></button></p>
+	<?php
+	tutup_form();
 }

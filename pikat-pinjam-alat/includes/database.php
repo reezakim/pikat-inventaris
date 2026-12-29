@@ -6,11 +6,12 @@
 namespace Pikat\Database;
 
 use Pikat\Gagal;
+use Pikat\Pemasangan;
 
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '5';
+const VERSI = '6';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -43,6 +44,7 @@ function perbarui_struktur(): void {
 		// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
 		if ( struktur_lengkap() ) {
 			isi_jenis_unit();
+			Pemasangan\pasang_role();
 			update_option( 'pikat_versi_db', VERSI );
 		}
 	} catch ( Gagal $e ) {
@@ -266,6 +268,32 @@ function struktur(): array {
   jumlah int(10) unsigned NOT NULL DEFAULT 1,
   PRIMARY KEY  (id),
   UNIQUE KEY jenis_nama (jenis_id,nama)
+) ENGINE=InnoDB {$c};",
+		'pengajuan'            => "CREATE TABLE {$p}pengajuan (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  peminjam_id bigint(20) unsigned NOT NULL,
+  keperluan varchar(255) NOT NULL,
+  tenggat_diminta datetime NULL,
+  status varchar(20) NOT NULL DEFAULT 'menunggu',
+  alasan text NULL,
+  dibuat_pada datetime NOT NULL,
+  diputus_pada datetime NULL,
+  diputus_oleh bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  KEY peminjam_status (peminjam_id,status),
+  KEY status_dibuat (status,dibuat_pada)
+) ENGINE=InnoDB {$c};",
+		'pengajuan_isi'        => "CREATE TABLE {$p}pengajuan_isi (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  pengajuan_id bigint(20) unsigned NOT NULL,
+  jenis_id bigint(20) unsigned NOT NULL,
+  nama_jenis varchar(191) NOT NULL,
+  jumlah_diminta int(10) unsigned NOT NULL,
+  jumlah_disetujui int(10) unsigned NULL,
+  jumlah_diserahkan int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  UNIQUE KEY pengajuan_jenis (pengajuan_id,jenis_id),
+  KEY jenis_id (jenis_id)
 ) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

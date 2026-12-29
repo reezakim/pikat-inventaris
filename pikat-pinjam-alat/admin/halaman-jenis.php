@@ -7,6 +7,7 @@ namespace Pikat\Admin;
 
 use Pikat\Jenis;
 use Pikat\Kategori;
+use Pikat\Pengaturan;
 use Pikat\Status;
 use Pikat\Tempat;
 use Pikat\Unit;
@@ -353,11 +354,11 @@ function isian_pengajuan( array $isian ): void {
 				<option value="<?php echo esc_attr( $kode ); ?>" <?php selected( $kode, $isian['izin'] ); ?>><?php echo esc_html( Jenis\nama_izin( $kode ) ); ?></option>
 				<?php endforeach; ?>
 			</select>
-			<p class="pikat-redup"><?php esc_html_e( 'Belum berpengaruh sampai ada halaman pengajuan.', 'pikat-pinjam-alat' ); ?></p>
 		</div>
 		<div class="pikat-isi">
 			<label for="pikat-maks_per_orang"><?php esc_html_e( 'Paling banyak per orang (opsional)', 'pikat-pinjam-alat' ); ?></label>
 			<input type="number" id="pikat-maks_per_orang" name="maks_per_orang" min="1" max="<?php echo (int) Jenis\MAKS_PER_ORANG; ?>" value="<?php echo esc_attr( $isian['maks_per_orang'] ); ?>">
+			<p class="pikat-redup"><?php /* translators: %d: jumlah unit. */ echo esc_html( sprintf( __( 'Kalau kosong, batasnya %d.', 'pikat-pinjam-alat' ), Pengaturan\batas_per_jenis() ) ); ?></p>
 		</div>
 	</div>
 	<?php

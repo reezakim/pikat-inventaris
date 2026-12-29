@@ -138,6 +138,46 @@ function dengan_media( callable $kerja ): void {
 	}
 }
 
+/**
+ * Tabel akun ikut dialihkan, supaya tidak ada akun situs asli yang tersentuh.
+ *
+ * @param callable $kerja        Menerima daftar email yang dikirim, lewat acuan.
+ * @param bool     $email_sampai false untuk meniru server yang tidak bisa mengirim email.
+ */
+function dengan_akun( callable $kerja, bool $email_sampai = true ): void {
+	global $wpdb;
+	$asli  = array( 'users' => $wpdb->users, 'usermeta' => $wpdb->usermeta );
+	$surat = array();
+	$pos   = static function ( $batal, array $isi ) use ( &$surat, $email_sampai ): bool {
+		$surat[] = $isi;
+		if ( ! $email_sampai ) {
+			do_action( 'wp_mail_failed', new \WP_Error( 'wp_mail_failed', 'tiruan' ) );
+		}
+		return $email_sampai;
+	};
+	try {
+		foreach ( $asli as $nama => $tabel ) {
+			$tiruan = 'tes_' . 'pikat_akun_' . $nama;
+			$wpdb->query( $wpdb->prepare( 'CREATE TABLE IF NOT EXISTS %i LIKE %i', $tiruan, $tabel ) );
+			// Akun yang menjalankan tes ikut disalin, supaya hak aksesnya tetap terbaca.
+			$wpdb->query( $wpdb->prepare( 'INSERT INTO %i SELECT * FROM %i WHERE %i = %d', $tiruan, $tabel, 'users' === $nama ? 'ID' : 'user_id', get_current_user_id() ) );
+			$wpdb->$nama = $tiruan;
+		}
+		// Jauh dari nomor akun asli, supaya tidak tertukar dengan petugas yang sedang dipakai tes.
+		$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i AUTO_INCREMENT = 5000', $wpdb->users ) );
+		add_filter( 'pre_wp_mail', $pos, 10, 2 );
+		wp_cache_flush();
+		$kerja( $surat );
+	} finally {
+		remove_filter( 'pre_wp_mail', $pos, 10 );
+		foreach ( $asli as $nama => $tabel ) {
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->$nama ) );
+			$wpdb->$nama = $tabel;
+		}
+		wp_cache_flush();
+	}
+}
+
 /** Berkas sementara tanpa akhiran nama, seperti unggahan yang baru diterima PHP. */
 function berkas_tes( string $isi ): string {
 	static $semua = array();
@@ -173,7 +213,7 @@ function kirim_form( string $aksi, array $kiriman ): array {
 	$_POST                = wp_slash( $kiriman );
 	$_REQUEST['_wpnonce'] = wp_create_nonce( $aksi );
 	try {
-		\Pikat\Admin\daftar_aksi()[ $aksi ]();
+		( \Pikat\Admin\daftar_aksi() + \Pikat\Publik\daftar_aksi() )[ $aksi ]();
 	} catch ( Dialihkan $e ) {
 		$titipan['tujuan'] = $e->getMessage();
 	} finally {

@@ -63,11 +63,11 @@ function buat( bool $sekali = false ): int {
 	}
 }
 
-/** Alamat satu bagian. Tanpa halamannya, satu-satunya tempat yang berguna adalah menu di dashboard. */
+/** Alamat satu bagian. Kosong berarti bagian utama orang yang membukanya. Tanpa halamannya, satu-satunya tempat yang berguna adalah menu di dashboard. */
 function alamat( string $bagian, array $tambahan = array() ): string {
 	$id = id();
 	return $id
-		? add_query_arg( array( 'bagian' => $bagian ) + $tambahan, get_permalink( $id ) )
+		? add_query_arg( ( '' === $bagian ? array() : array( 'bagian' => $bagian ) ) + $tambahan, get_permalink( $id ) )
 		: admin_url( 'admin.php?page=pikat' );
 }
 
@@ -76,11 +76,13 @@ function sedang_dibuka(): bool {
 	return $id && is_page() && get_queried_object_id() === $id;
 }
 
-/** Pengunjung halaman lain tidak butuh kode petugas, jadi hanya dimuat di sini dan di dashboard. */
-function muat_kode_petugas(): void {
+/** Pengunjung halaman lain tidak butuh kode ini, jadi hanya dimuat di sini dan di dashboard. */
+function muat_kode_halaman(): void {
 	foreach ( array( 'bantuan', 'aksi', 'halaman-pinjaman', 'halaman-penerimaan', 'halaman-tindak-lanjut', 'halaman-peminjam', 'halaman-jenis', 'halaman-kategori', 'halaman-unit', 'halaman-tempat', 'menu' ) as $berkas ) {
 		require_once dirname( PIKAT_FILE ) . "/admin/$berkas.php";
 	}
+	// Form peminjam juga dikirim lewat admin-post.php.
+	require_once dirname( PIKAT_FILE ) . '/publik/aksi.php';
 }
 
 /** Dijalankan sebelum ada keluaran, supaya header-nya masih bisa dikirim. */
@@ -88,7 +90,7 @@ function buka(): void {
 	if ( ! sedang_dibuka() ) {
 		return;
 	}
-	muat_kode_petugas();
+	muat_kode_halaman();
 	require_once dirname( PIKAT_FILE ) . '/publik/situs.php';
 	\Pikat\Publik\kirim_kepala();
 	add_filter( 'template_include', static fn() => dirname( PIKAT_FILE ) . '/publik/templat.php', PHP_INT_MAX );

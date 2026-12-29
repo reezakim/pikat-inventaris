@@ -16,6 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/template.php';
 foreach ( glob( dirname( __DIR__ ) . '/admin/*.php' ) as $berkas ) {
 	require_once $berkas;
 }
+require_once dirname( __DIR__ ) . '/publik/aksi.php';
 require_once dirname( __DIR__ ) . '/publik/situs.php';
 require_once __DIR__ . '/alat-tes.php';
 

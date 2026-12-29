@@ -5,6 +5,7 @@
 
 namespace Pikat\Admin;
 
+use Pikat\Akun;
 use Pikat\Peminjam;
 use Pikat\Status;
 use Pikat\Waktu;
@@ -122,6 +123,7 @@ function tampilkan_peminjam( int $id ): void {
 			}
 			baris_rincian( __( 'Identitas', 'pikat-pinjam-alat' ), $orang->identitas );
 			baris_rincian( __( 'Kelompok', 'pikat-pinjam-alat' ), $orang->kelompok );
+			baris_rincian( __( 'Golongan', 'pikat-pinjam-alat' ), Peminjam\nama_golongan( $orang->golongan ) );
 			baris_rincian( __( 'WhatsApp', 'pikat-pinjam-alat' ), $orang->whatsapp ? '+' . $orang->whatsapp : null );
 			baris_rincian( __( 'Email', 'pikat-pinjam-alat' ), $orang->email );
 			baris_rincian( __( 'Catatan', 'pikat-pinjam-alat' ), $orang->catatan );
@@ -138,6 +140,11 @@ function tampilkan_peminjam( int $id ): void {
 			}
 			?>
 		</div>
+			<?php tampilkan_akun( $orang ); ?>
+		<?php else : ?>
+			<?php buka_form( 'pikat_pulihkan_peminjam', array( 'id' => $id ) ); ?>
+			<button type="submit" class="pikat-tombol"><?php esc_html_e( 'Kembalikan dari arsip', 'pikat-pinjam-alat' ); ?></button>
+			<?php tutup_form(); ?>
 		<?php endif; ?>
 
 		<h2><?php esc_html_e( 'Riwayat pinjaman', 'pikat-pinjam-alat' ); ?></h2>
@@ -159,6 +166,63 @@ function tampilkan_peminjam( int $id ): void {
 	<?php
 }
 
+/** Akun untuk mengajukan sendiri. Menghubungkan akun yang sudah ada hanya ditawarkan ke yang boleh mengubah akun (O-7). */
+function tampilkan_akun( object $orang ): void {
+	echo '<h2>' . esc_html__( 'Akun', 'pikat-pinjam-alat' ) . '</h2>';
+	if ( null !== $orang->user_id ) {
+		$user = get_userdata( (int) $orang->user_id );
+		/* translators: %s: nama pengguna. */
+		echo '<p>' . esc_html( $user ? sprintf( __( 'Bisa masuk dan mengajukan sendiri sebagai %s.', 'pikat-pinjam-alat' ), $user->user_login ) : __( 'Akunnya tidak ditemukan. Hubungi admin situs.', 'pikat-pinjam-alat' ) ) . '</p>';
+		return;
+	}
+	$lama = isian_lama( 'pikat_buat_akun' );
+	?>
+	<p>
+		<?php
+		echo esc_html(
+			$orang->email
+				/* translators: %s: email. */
+				? sprintf( __( 'Dengan akun, orang ini bisa mengajukan pinjaman sendiri. Tautan untuk membuat kata sandi dikirim ke %s.', 'pikat-pinjam-alat' ), $orang->email )
+				: __( 'Dengan akun, orang ini bisa mengajukan pinjaman sendiri. Emailnya kosong, jadi kata sandi awalnya tampil sekali di sini untuk kamu berikan ke orangnya.', 'pikat-pinjam-alat' )
+		);
+		?>
+	</p>
+	<?php buka_form( 'pikat_buat_akun', array( 'id' => $orang->id ) ); ?>
+		<div class="pikat-isi">
+			<label for="pikat-username"><?php esc_html_e( 'Nama pengguna', 'pikat-pinjam-alat' ); ?></label>
+			<input type="text" id="pikat-username" name="username" minlength="3" maxlength="60" autocomplete="off" autocapitalize="off" required value="<?php echo esc_attr( $lama['username'] ?? Akun\usulan_username( $orang ) ); ?>">
+		</div>
+		<p><button type="submit" class="pikat-tombol"><?php esc_html_e( 'Buat akun', 'pikat-pinjam-alat' ); ?></button></p>
+	<?php
+	tutup_form();
+	if ( ! current_user_can( 'edit_users' ) ) {
+		return;
+	}
+	buka_form( 'pikat_hubungkan_akun', array( 'id' => $orang->id ) );
+	?>
+		<div class="pikat-isi">
+			<label for="pikat-akun"><?php esc_html_e( 'Atau hubungkan akun yang sudah ada', 'pikat-pinjam-alat' ); ?></label>
+			<input type="text" id="pikat-akun" name="akun" maxlength="100" autocomplete="off" autocapitalize="off" required value="<?php echo esc_attr( isian_lama( 'pikat_hubungkan_akun' )['akun'] ?? '' ); ?>">
+			<p class="pikat-redup"><?php esc_html_e( 'Nama pengguna atau email. Pastikan akunnya memang milik orang ini.', 'pikat-pinjam-alat' ); ?></p>
+		</div>
+		<p><button type="submit" class="pikat-tombol"><?php esc_html_e( 'Hubungkan', 'pikat-pinjam-alat' ); ?></button></p>
+	<?php
+	tutup_form();
+}
+
+/** Muncul setelah identitas yang diketik ternyata milik orang lain, mungkin yang ada di arsip (O-10). */
+function tautan_pemilik_identitas( string $identitas, int $kecuali ): void {
+	$pemilik = '' === $identitas ? null : Peminjam\pemilik_identitas( $identitas );
+	if ( $pemilik && (int) $pemilik->id !== $kecuali ) {
+		printf(
+			'<p class="pikat-kembali"><a href="%s">%s</a></p>',
+			esc_url( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $pemilik->id ) ) ),
+			/* translators: %s: nama peminjam. */
+			esc_html( sprintf( __( 'Buka data %s', 'pikat-pinjam-alat' ), Peminjam\sebutan( $pemilik->nama, $pemilik->kelompok ) ) )
+		);
+	}
+}
+
 /** Misalnya "Diserahkan 5 Januari 2027 09.00, tenggat 6 Januari 2027 15.00. Tepat waktu." */
 function kalimat_riwayat( object $pinjaman ): string {
 	/* translators: 1: waktu diserahkan, 2: tenggat. */
@@ -178,7 +242,7 @@ function ketepatan( object $pinjaman ): string {
 	return $pinjaman->diterima_pada ? __( 'Tepat waktu', 'pikat-pinjam-alat' ) : '-';
 }
 
-/** Halaman tersendiri, karena arsip tidak punya tombol untuk mengembalikannya. */
+/** Halaman tersendiri, supaya orangnya tidak hilang dari daftar karena salah tekan. */
 function tampilkan_arsip_peminjam( int $id ): void {
 	$orang = peminjam_atau_pesan( $id );
 	if ( ! $orang ) {
@@ -187,7 +251,7 @@ function tampilkan_arsip_peminjam( int $id ): void {
 	?>
 	<div class="pikat-halaman">
 		<h1><?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( 'Arsipkan %s?', 'pikat-pinjam-alat' ), Peminjam\sebutan( $orang->nama, $orang->kelompok ) ) ); ?></h1>
-		<p><?php esc_html_e( 'Orang ini tidak bisa dipilih saat menyerahkan alat, datanya tidak bisa diubah, dan identitasnya tidak bisa dipakai peminjam lain. Riwayat pinjamannya tetap ada di Arsip.', 'pikat-pinjam-alat' ); ?></p>
+		<p><?php esc_html_e( 'Orang ini tidak bisa dipilih saat menyerahkan alat, datanya tidak bisa diubah, dan identitasnya tidak bisa dipakai peminjam lain. Datanya bisa dikembalikan dari Arsip kapan saja.', 'pikat-pinjam-alat' ); ?></p>
 		<?php buka_form( 'pikat_arsipkan_peminjam', array( 'id' => $id ) ); ?>
 			<div class="pikat-deret">
 				<button type="submit" class="pikat-tombol pikat-bahaya"><?php esc_html_e( 'Ya, arsipkan', 'pikat-pinjam-alat' ); ?></button>
@@ -222,9 +286,21 @@ function tampilkan_form_peminjam( int $id ): void {
 				if ( 'nama' === $kunci && $lama ) {
 					pilihan_nama_kembar( $isian['nama'], $id, false );
 				}
+				if ( 'identitas' === $kunci && $lama ) {
+					tautan_pemilik_identitas( $isian['identitas'], $id );
+				}
 				?>
 			</div>
 			<?php endforeach; ?>
+			<div class="pikat-isi">
+				<label for="pikat-golongan"><?php esc_html_e( 'Golongan', 'pikat-pinjam-alat' ); ?></label>
+				<select id="pikat-golongan" name="peminjam[golongan]">
+					<?php foreach ( Peminjam\GOLONGAN as $kode ) : ?>
+					<option value="<?php echo esc_attr( $kode ); ?>" <?php selected( $kode, $isian['golongan'] ?? 'anggota' ); ?>><?php echo esc_html( Peminjam\nama_golongan( $kode ) ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="pikat-redup"><?php esc_html_e( 'Khusus boleh mengajukan barang yang dibatasi, dan tidak kena batas jumlah per jenis.', 'pikat-pinjam-alat' ); ?></p>
+			</div>
 			<div class="pikat-isi">
 				<label for="pikat-catatan"><?php esc_html_e( 'Catatan', 'pikat-pinjam-alat' ); ?></label>
 				<textarea id="pikat-catatan" name="peminjam[catatan]" rows="3" maxlength="5000"><?php echo esc_textarea( $isian['catatan'] ?? '' ); ?></textarea>

@@ -64,7 +64,7 @@ function dengan_tautan( string $bentuk, callable $kerja ): void {
 tes( 'H-7 setiap bagian ditolak tanpa login dan sebagai Subscriber', function () {
 	pinjam( unit_baru( 'RAHASIA-01' ), array( 'peminjam_nama' => 'Contoh Rahasia' ) );
 	Peminjam\tambah( isian_peminjam( array( 'nama' => 'Contoh Rahasia Dua' ) ) );
-	sama( SEMUA_BAGIAN, array_keys( Publik\daftar_bagian() ) );
+	sama( SEMUA_BAGIAN, array_keys( Publik\menu_orang() ) );
 	foreach ( SEMUA_BAGIAN as $bagian ) {
 		$alamat = array( 'bagian' => $bagian );
 		sama( 'boleh', Publik\keadaan( $bagian ), $bagian . ' untuk administrator' );

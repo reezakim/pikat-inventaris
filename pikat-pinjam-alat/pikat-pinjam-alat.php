@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       PIKAT Pinjam Alat
  * Description:       Mencatat siapa membawa alat apa, kembali di mana, dan kelengkapannya masih utuh atau tidak.
- * Version:           0.8.0
+ * Version:           0.9.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * License:           GPLv2 or later
@@ -14,7 +14,7 @@ namespace Pikat;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIKAT_VERSI', '0.8.0' );
+define( 'PIKAT_VERSI', '0.9.0' );
 define( 'PIKAT_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/gagal.php';
@@ -31,8 +31,11 @@ require_once __DIR__ . '/includes/peminjam.php';
 require_once __DIR__ . '/includes/pinjaman.php';
 require_once __DIR__ . '/includes/penerimaan.php';
 require_once __DIR__ . '/includes/tindak-lanjut.php';
+require_once __DIR__ . '/includes/pengaturan.php';
+require_once __DIR__ . '/includes/pengajuan.php';
 require_once __DIR__ . '/includes/halaman.php';
 require_once __DIR__ . '/includes/masuk.php';
+require_once __DIR__ . '/includes/akun.php';
 require_once __DIR__ . '/includes/pemasangan.php';
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\Pemasangan\\aktifkan' );
@@ -42,7 +45,12 @@ add_action( 'init', __NAMESPACE__ . '\\Halaman\\siapkan', 20 );
 // Setelah redirect_canonical(), supaya yang disiapkan hanya halaman yang jadi ditampilkan.
 add_action( 'template_redirect', __NAMESPACE__ . '\\Halaman\\buka', 20 );
 add_filter( 'wp_login_errors', __NAMESPACE__ . '\\Masuk\\kembalikan', 10, 2 );
+add_action( 'admin_init', __NAMESPACE__ . '\\Akun\\alihkan_dari_dashboard' );
+// Halaman yang tertutup baginya ditolak WordPress sebelum admin_init.
+add_action( 'admin_page_access_denied', __NAMESPACE__ . '\\Akun\\alihkan_dari_dashboard' );
+add_filter( 'show_admin_bar', __NAMESPACE__ . '\\Akun\\bilah_admin' );
+add_action( 'deleted_user', __NAMESPACE__ . '\\Akun\\lepas' );
 
 if ( is_admin() ) {
-	Halaman\muat_kode_petugas();
+	Halaman\muat_kode_halaman();
 }

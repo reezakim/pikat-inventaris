@@ -7,10 +7,17 @@ namespace Pikat\Peminjam;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Pengajuan;
 use Pikat\Penerimaan;
 use Pikat\Teks;
 
 defined( 'ABSPATH' ) || exit;
+
+/** Menentukan jenis apa yang boleh diajukan. Yang pertama adalah bawaannya. */
+const GOLONGAN = array( 'anggota', 'khusus' );
+
+/** Status pinjaman yang tidak akan berubah lagi. */
+const SUDAH_BERAKHIR = array( 'selesai', 'dibatalkan' );
 
 function ambil( int $id ): ?object {
 	global $wpdb;
@@ -52,12 +59,21 @@ function riwayat( int $id ): array {
 	global $wpdb;
 	return $wpdb->get_results(
 		$wpdb->prepare(
-			'SELECT p.*, u.nomor FROM %i p JOIN %i u ON u.id = p.unit_id WHERE p.peminjam_id = %d ORDER BY p.id DESC',
+			'SELECT p.*, u.nomor, u.nama AS nama_unit, t.nama AS tempat_asal
+			FROM %i p JOIN %i u ON u.id = p.unit_id LEFT JOIN %i t ON t.id = u.tempat_asal_id
+			WHERE p.peminjam_id = %d ORDER BY p.id DESC',
 			Database\tabel( 'pinjaman' ),
 			Database\tabel( 'unit' ),
+			Database\tabel( 'tempat' ),
 			$id
 		)
 	);
+}
+
+/** Yang belum berakhir, termasuk yang tinggal menunggu diperiksa petugas. */
+function jumlah_berjalan( int $id ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE peminjam_id = %d AND status NOT IN ( %s, %s )', Database\tabel( 'pinjaman' ), $id, ...SUDAH_BERAKHIR ) );
 }
 
 /** Pinjaman yang masih menjadi urusan orang ini (O-6). */
@@ -180,8 +196,27 @@ function arsipkan( int $id ): void {
 				/* translators: 1: nama peminjam, 2: daftar nomor unit. */
 				throw new Gagal( sprintf( __( '%1$s masih punya tanggungan: %2$s. Selesaikan dulu sebelum diarsipkan.', 'pikat-pinjam-alat' ), $orang->nama, implode( ', ', array_column( $tanggungan, 'nomor' ) ) ) );
 			}
+			if ( Pengajuan\jumlah_menunggu( $id ) ) {
+				/* translators: %s: nama peminjam. */
+				throw new Gagal( sprintf( __( '%s masih punya pengajuan yang menunggu. Putuskan dulu sebelum diarsipkan.', 'pikat-pinjam-alat' ), $orang->nama ) );
+			}
 			Database\perbarui( 'peminjam', array( 'diarsipkan_pada' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
 			Database\catat( 'arsipkan', 'peminjam', $id );
+		}
+	);
+}
+
+/** Data, riwayat, dan akunnya kembali seperti sebelum diarsipkan (O-10). */
+function pulihkan( int $id ): void {
+	Database\transaksi(
+		static function () use ( $id ): void {
+			$orang = Database\kunci_baris( 'peminjam', $id, __( 'Peminjam tidak ditemukan.', 'pikat-pinjam-alat' ) );
+			if ( null === $orang->diarsipkan_pada ) {
+				/* translators: %s: nama peminjam. */
+				throw new Gagal( sprintf( __( '%s tidak sedang diarsipkan.', 'pikat-pinjam-alat' ), $orang->nama ) );
+			}
+			Database\perbarui( 'peminjam', array( 'diarsipkan_pada' => null ), array( 'id' => $id ) );
+			Database\catat( 'pulihkan', 'peminjam', $id );
 		}
 	);
 }
@@ -191,7 +226,7 @@ function kunci_aktif( int $id ): object {
 	$orang = Database\kunci_baris( 'peminjam', $id, __( 'Peminjam tidak ditemukan.', 'pikat-pinjam-alat' ) );
 	if ( null !== $orang->diarsipkan_pada ) {
 		/* translators: %s: nama peminjam. */
-		throw new Gagal( sprintf( __( 'Data %s sudah diarsipkan, jadi tidak bisa dipakai atau diubah lagi.', 'pikat-pinjam-alat' ), $orang->nama ) );
+		throw new Gagal( sprintf( __( 'Data %s sudah diarsipkan. Kembalikan dulu dari arsip di menu Peminjam.', 'pikat-pinjam-alat' ), $orang->nama ) );
 	}
 	return $orang;
 }
@@ -201,7 +236,12 @@ function periksa_isian( array $isian ): array {
 	if ( null !== $email && ! is_email( $email ) ) {
 		throw new Gagal( __( 'Email tidak dikenali. Contoh yang benar: nama@contoh.com.', 'pikat-pinjam-alat' ) );
 	}
-	return array(
+	// Yang tidak disebut tidak ikut disimpan. Tanpa ini, mengubah nomor WhatsApp bisa mengembalikan golongannya diam-diam.
+	$golongan = isset( $isian['golongan'] ) ? array( 'golongan' => $isian['golongan'] ) : array();
+	if ( $golongan && ! in_array( $golongan['golongan'], GOLONGAN, true ) ) {
+		throw new Gagal( __( 'Pilih golongan dari daftar.', 'pikat-pinjam-alat' ) );
+	}
+	return $golongan + array(
 		'nama'      => Teks\wajib( $isian['nama'] ?? '', __( 'Nama peminjam', 'pikat-pinjam-alat' ), 191 ),
 		'identitas' => Teks\opsional( $isian['identitas'] ?? '', __( 'Identitas', 'pikat-pinjam-alat' ), 100 ),
 		'kelompok'  => Teks\opsional( $isian['kelompok'] ?? '', __( 'Kelompok', 'pikat-pinjam-alat' ), 100 ),
@@ -241,7 +281,26 @@ function pastikan_bukan_kembar( string $nama, string $dikonfirmasi, int $kecuali
 	}
 }
 
+function pemilik_identitas( string $identitas ): ?object {
+	global $wpdb;
+	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE identitas = %s', Database\tabel( 'peminjam' ), $identitas ) );
+}
+
+/** Menyebut orangnya, supaya petugas memakai data yang sudah ada (O-10). */
 function pesan_identitas_ganda( ?string $identitas ): string {
-	/* translators: %s: identitas. */
-	return sprintf( __( 'Identitas "%s" sudah dipakai peminjam lain, mungkin yang sudah diarsipkan. Cari dulu orangnya di menu Peminjam.', 'pikat-pinjam-alat' ), $identitas );
+	$pemilik = null === $identitas ? null : pemilik_identitas( $identitas );
+	if ( ! $pemilik ) {
+		/* translators: %s: identitas. */
+		return sprintf( __( 'Identitas "%s" sudah dipakai peminjam lain. Cari dulu orangnya di menu Peminjam.', 'pikat-pinjam-alat' ), $identitas );
+	}
+	$sebutan = sebutan( $pemilik->nama, $pemilik->kelompok );
+	return null === $pemilik->diarsipkan_pada
+		/* translators: 1: identitas, 2: nama peminjam. */
+		? sprintf( __( 'Identitas "%1$s" sudah dipakai %2$s. Pakai data yang itu.', 'pikat-pinjam-alat' ), $identitas, $sebutan )
+		/* translators: 1: identitas, 2: nama peminjam. */
+		: sprintf( __( 'Identitas "%1$s" milik %2$s di Arsip. Kembalikan datanya dari arsip, tidak perlu membuat yang baru.', 'pikat-pinjam-alat' ), $identitas, $sebutan );
+}
+
+function nama_golongan( string $kode ): string {
+	return 'khusus' === $kode ? __( 'Khusus', 'pikat-pinjam-alat' ) : __( 'Anggota', 'pikat-pinjam-alat' );
 }

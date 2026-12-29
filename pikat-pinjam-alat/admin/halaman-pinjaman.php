@@ -280,6 +280,9 @@ function tampilkan_form_serahkan(): void {
 						if ( 'nama' === $kunci ) {
 							pilihan_nama_kembar( $orang_baru['nama'] ?? '', 0, true );
 						}
+						if ( 'identitas' === $kunci ) {
+							tautan_pemilik_identitas( $orang_baru['identitas'] ?? '', 0 );
+						}
 						?>
 					</div>
 					<?php endforeach; ?>

@@ -437,6 +437,121 @@ h1 + .pikat-pesan {
 	justify-self: start;
 }
 
+/* Katalog peminjam */
+.pikat-cari-katalog {
+	max-width: 640px;
+	margin: 20px 0 28px;
+}
+
+.pikat-cari-katalog select {
+	flex: 0 1 200px;
+	min-height: 44px;
+	margin: 0;
+}
+
+.pikat-kisi {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 28px 16px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pikat-barang {
+	display: flex;
+	flex-direction: column;
+	scroll-margin-top: 16px;
+}
+
+.pikat-barang h2 {
+	margin: 10px 0 0;
+	padding: 0;
+	border: 0;
+	font-size: 17px;
+	line-height: 1.3;
+}
+
+.pikat-barang p {
+	margin: 0;
+	font-size: 14px;
+}
+
+.pikat-barang .pikat-ada {
+	color: var(--baik);
+	font-weight: 700;
+}
+
+/* Tombolnya sejajar di satu baris walaupun nama barangnya beda panjang. */
+.pikat-barang > .pikat-tombol,
+.pikat-langkah {
+	margin-top: auto;
+}
+
+.pikat-barang > p:has(+ .pikat-tombol),
+.pikat-barang > p:has(+ .pikat-langkah) {
+	margin-bottom: 10px;
+}
+
+.pikat-barang .pikat-gambar span {
+	font-size: 16px;
+}
+
+.pikat-langkah {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 44px;
+	text-align: center;
+}
+
+.pikat-langkah .pikat-tombol {
+	padding: 0;
+	font-size: 22px;
+}
+
+.pikat-langkah .pikat-redup {
+	flex: 0 1 80px;
+	font-size: 13px;
+	line-height: 1.2;
+}
+
+.pikat-habis .pikat-gambar {
+	opacity: .5;
+}
+
+.pikat-keranjang {
+	position: fixed;
+	z-index: 2;
+	inset: auto 0 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 12px max(16px, calc((100vw - 1152px) / 2));
+	background: var(--tua);
+	color: #fff;
+}
+
+.pikat-keranjang .pikat-tombol {
+	border-color: #fff;
+	color: var(--tua);
+}
+
+.pikat-keranjang :focus-visible {
+	outline-color: var(--emas);
+}
+
+main.pikat-dalam:has(.pikat-keranjang) {
+	padding-bottom: 110px;
+}
+
+.pikat-angka-kecil {
+	width: 92px;
+	margin: 0;
+}
+
 /* Gambar barang */
 .pikat-gambar {
 	display: grid;
@@ -797,6 +912,26 @@ input[type="radio"] {
 
 	.pikat-cari {
 		flex-basis: 100%;
+	}
+
+	.pikat-cari-katalog {
+		flex-wrap: wrap;
+	}
+
+	.pikat-cari-katalog input[type="search"] {
+		flex: 1 0 100%;
+	}
+
+	.pikat-cari-katalog select {
+		flex: 1;
+	}
+
+	.pikat-kisi {
+		grid-template-columns: 1fr 1fr;
+	}
+
+	.pikat-baris > .pikat-angka-kecil {
+		grid-column: 2;
 	}
 
 	.pikat-baris {

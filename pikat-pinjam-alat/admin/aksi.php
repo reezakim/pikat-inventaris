@@ -8,12 +8,14 @@
 
 namespace Pikat\Admin;
 
+use Pikat\Akun;
 use Pikat\Gagal;
 use Pikat\Halaman;
 use Pikat\Jenis;
 use Pikat\Kategori;
 use Pikat\Peminjam;
 use Pikat\Penerimaan;
+use Pikat\Pengaturan;
 use Pikat\Pinjaman;
 use Pikat\Status;
 use Pikat\Teks;
@@ -43,6 +45,9 @@ function daftar_aksi(): array {
 		'pikat_diperbaiki'         => __NAMESPACE__ . '\\tangani_diperbaiki',
 		'pikat_simpan_peminjam'    => __NAMESPACE__ . '\\tangani_simpan_peminjam',
 		'pikat_arsipkan_peminjam'  => __NAMESPACE__ . '\\tangani_arsipkan_peminjam',
+		'pikat_pulihkan_peminjam'  => __NAMESPACE__ . '\\tangani_pulihkan_peminjam',
+		'pikat_buat_akun'          => __NAMESPACE__ . '\\tangani_buat_akun',
+		'pikat_hubungkan_akun'     => __NAMESPACE__ . '\\tangani_hubungkan_akun',
 		'pikat_serahkan'           => __NAMESPACE__ . '\\tangani_serahkan',
 		'pikat_hubungkan_peminjam' => __NAMESPACE__ . '\\tangani_hubungkan_peminjam',
 		'pikat_tindak_lanjut'      => __NAMESPACE__ . '\\tangani_tindak_lanjut',
@@ -54,6 +59,7 @@ function daftar_aksi(): array {
 		'pikat_tutup'              => __NAMESPACE__ . '\\tangani_tutup',
 		'pikat_periksa'            => __NAMESPACE__ . '\\tangani_periksa',
 		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
+		'pikat_simpan_pengaturan'  => __NAMESPACE__ . '\\tangani_simpan_pengaturan',
 	);
 }
 
@@ -62,9 +68,9 @@ foreach ( daftar_aksi() as $nama_aksi => $penangan ) {
 	add_action( 'admin_post_nopriv_' . $nama_aksi, __NAMESPACE__ . '\\minta_masuk' );
 }
 
-/** Loginnya habis selagi form terbuka. Tanpa ini petugas hanya melihat halaman kosong. */
+/** Loginnya habis selagi form terbuka. Tanpa ini orangnya hanya melihat halaman kosong. */
 function minta_masuk(): never {
-	wp_safe_redirect( alamat( 'meja', array( 'masuk' => 'habis' ) ) );
+	wp_safe_redirect( alamat( '', array( 'masuk' => 'habis' ) ) );
 	exit;
 }
 
@@ -77,7 +83,7 @@ function pastikan_boleh( string $aksi, string $izin = 'pikat_kelola' ): void {
 function pastikan_akses( string $izin = 'pikat_kelola' ): void {
 	if ( ! current_user_can( $izin ) ) {
 		wp_die(
-			esc_html__( 'Akunmu tidak punya izin mengelola PIKAT.', 'pikat-pinjam-alat' ),
+			esc_html__( 'Akunmu tidak punya izin untuk ini.', 'pikat-pinjam-alat' ),
 			esc_html__( 'Tidak punya izin', 'pikat-pinjam-alat' ),
 			array(
 				'response'  => 403,
@@ -190,6 +196,10 @@ function kiriman_peminjam(): array {
 		$hasil[ $kunci ] = Teks\bersihkan( $kiriman[ $kunci ] ?? '' );
 	}
 	$hasil['catatan'] = Teks\bersihkan_paragraf( $kiriman['catatan'] ?? '' );
+	// Form Serahkan tidak punya isian ini, dan yang tidak dikirim tidak boleh dianggap Anggota.
+	if ( isset( $kiriman['golongan'] ) ) {
+		$hasil['golongan'] = Teks\bersihkan( $kiriman['golongan'] );
+	}
 	return $hasil;
 }
 
@@ -223,6 +233,22 @@ function tangani_buat_halaman(): void {
 		},
 		$menu,
 		$menu
+	);
+}
+
+function tangani_simpan_pengaturan(): void {
+	pastikan_boleh( 'pikat_simpan_pengaturan', 'manage_options' );
+	$isian = array( 'batas_per_jenis' => kiriman_teks( 'batas_per_jenis' ) );
+	$menu  = admin_url( 'admin.php?page=pikat' );
+	selesaikan(
+		'pikat_simpan_pengaturan',
+		static function () use ( $isian ): string {
+			Pengaturan\simpan_batas( $isian['batas_per_jenis'] );
+			return __( 'Pengaturan disimpan.', 'pikat-pinjam-alat' );
+		},
+		$menu,
+		$menu,
+		$isian
 	);
 }
 
@@ -483,6 +509,68 @@ function tangani_arsipkan_peminjam(): void {
 		},
 		alamat( 'peminjam' ),
 		alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) )
+	);
+}
+
+function tangani_pulihkan_peminjam(): void {
+	pastikan_boleh( 'pikat_pulihkan_peminjam' );
+	$id      = kiriman_angka( 'id' );
+	$halaman = alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_pulihkan_peminjam',
+		static function () use ( $id ): string {
+			Peminjam\pulihkan( $id );
+			/* translators: %s: nama peminjam. */
+			return sprintf( __( '%s dikembalikan dari arsip.', 'pikat-pinjam-alat' ), Peminjam\ambil( $id )->nama );
+		},
+		$halaman,
+		$halaman
+	);
+}
+
+/** Role-nya ditentukan Akun\buat(). Apa pun yang dikirim form tentang role tidak dibaca (O-7). */
+function tangani_buat_akun(): void {
+	pastikan_boleh( 'pikat_buat_akun' );
+	$id      = kiriman_angka( 'id' );
+	$isian   = array( 'username' => kiriman_teks( 'username' ) );
+	$halaman = alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_buat_akun',
+		static function () use ( $id, $isian ): string {
+			$akun = Akun\buat( $id, $isian['username'] );
+			if ( null === $akun['sandi'] ) {
+				/* translators: 1: nama pengguna, 2: email. */
+				return sprintf( __( 'Akun %1$s dibuat. Tautan untuk membuat kata sandi dikirim ke %2$s.', 'pikat-pinjam-alat' ), $akun['username'], $akun['email'] );
+			}
+			$awalan = '' === $akun['email'] ? '' : __( 'Emailnya tidak bisa dikirim.', 'pikat-pinjam-alat' ) . ' ';
+			/* translators: 1: nama pengguna, 2: kata sandi. */
+			return $awalan . sprintf( __( 'Akun %1$s dibuat. Kata sandi awal: %2$s (catat sekarang, hanya tampil sekali)', 'pikat-pinjam-alat' ), $akun['username'], $akun['sandi'] );
+		},
+		$halaman,
+		$halaman,
+		$isian
+	);
+}
+
+/** Lebih ketat dari aksi lain, karena akun yang dihubungkan bisa milik siapa saja di situs (O-7). */
+function tangani_hubungkan_akun(): void {
+	pastikan_boleh( 'pikat_hubungkan_akun', 'edit_users' );
+	$id      = kiriman_angka( 'id' );
+	$isian   = array( 'akun' => kiriman_teks( 'akun' ) );
+	$halaman = alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_hubungkan_akun',
+		static function () use ( $id, $isian ): string {
+			Akun\hubungkan( $id, $isian['akun'] );
+			/* translators: 1: nama pengguna atau email, 2: nama peminjam. */
+			return sprintf( __( 'Akun %1$s terhubung ke %2$s.', 'pikat-pinjam-alat' ), $isian['akun'], Peminjam\ambil( $id )->nama );
+		},
+		$halaman,
+		$halaman,
+		$isian
 	);
 }
 

@@ -9,13 +9,14 @@ use Pikat\Database;
 use Pikat\Foto;
 use Pikat\Gagal;
 use Pikat\Kategori;
+use Pikat\Pengaturan;
 use Pikat\Status;
 use Pikat\Teks;
 use Pikat\Unit;
 
 defined( 'ABSPATH' ) || exit;
 
-/** Siapa yang nanti boleh mengajukan (J-1). Yang pertama adalah bawaannya. */
+/** Siapa yang boleh mengajukan (J-1). Yang pertama adalah bawaannya. */
 const IZIN = array( 'tidak', 'khusus', 'semua' );
 
 const MAKS_PER_ORANG = 9999;
@@ -56,10 +57,34 @@ function kelengkapan( int $jenis_id ): array {
 	);
 }
 
+/** Yang tidak dikenal dianggap ditutup. */
+function boleh_diajukan( object $jenis, string $golongan ): bool {
+	return null === $jenis->diarsipkan_pada
+		&& ( 'semua' === $jenis->izin || ( 'khusus' === $jenis->izin && 'khusus' === $golongan ) );
+}
+
+/** Barang yang boleh diajukan golongan ini. Nomor unit tidak ikut dicari, karena peminjam memilih jenisnya (J-2). */
+function katalog( string $golongan, string $cari = '', int $kategori_id = 0 ): array {
+	return array_values(
+		array_filter(
+			daftar(),
+			static fn( $j ) => boleh_diajukan( $j, $golongan )
+				&& ( ! $kategori_id || (int) $j->kategori_id === $kategori_id )
+				&& ( '' === $cari || false !== mb_stripos( $j->nama . "\n" . $j->merek . "\n" . $j->kategori, $cari ) )
+		)
+	);
+}
+
+/** Batas milik jenisnya sendiri mengalahkan batas umum (J-5). */
+function batas_orang( object $jenis ): int {
+	return $jenis->maks_per_orang ? (int) $jenis->maks_per_orang : Pengaturan\batas_per_jenis();
+}
+
 /**
  * Status tidak disimpan (A-4), jadi dihitung dari semua unit sekali ambil.
  *
- * @return array<int, array{tersedia: int, unit: int}> ID jenis => jumlahnya.
+ * @return array<int, array{tersedia: int, unit: int, kembali: ?string}> ID jenis => jumlahnya, dan
+ *         tenggat terdekat yang belum lewat (J-4).
  */
 function hitungan(): array {
 	$hasil = array();
@@ -68,9 +93,15 @@ function hitungan(): array {
 		$hasil[ $id ] ??= array(
 			'tersedia' => 0,
 			'unit'     => 0,
+			'kembali'  => null,
 		);
 		++$hasil[ $id ]['unit'];
-		$hasil[ $id ]['tersedia'] += 'tersedia' === Status\hitung( $unit ) ? 1 : 0;
+		$status = Status\hitung( $unit );
+		if ( 'tersedia' === $status ) {
+			++$hasil[ $id ]['tersedia'];
+		} elseif ( 'dipinjam' === $status && ( null === $hasil[ $id ]['kembali'] || $unit->tenggat < $hasil[ $id ]['kembali'] ) ) {
+			$hasil[ $id ]['kembali'] = $unit->tenggat;
+		}
 	}
 	return $hasil;
 }

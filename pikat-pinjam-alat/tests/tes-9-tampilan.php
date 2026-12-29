@@ -81,24 +81,29 @@ function dokumen( string $html ): \DOMXPath {
 	return new \DOMXPath( $dokumen );
 }
 
+/** Berlaku untuk halaman siapa pun. */
+function periksa_markup( string $nama, string $html ): void {
+	$cari = dokumen( $html );
+	foreach ( $cari->query( '//*[@class]' ) as $elemen ) {
+		foreach ( preg_split( '/\s+/', trim( $elemen->getAttribute( 'class' ) ) ) as $kelas ) {
+			sama( true, str_starts_with( $kelas, 'pikat-' ), "kelas $kelas di $nama" );
+		}
+	}
+	foreach ( $cari->query( '//select | //textarea | //input[not(@type="hidden")]' ) as $isian ) {
+		$id    = $isian->getAttribute( 'id' );
+		$label = $isian->hasAttribute( 'aria-label' )
+			|| $cari->query( 'ancestor::label', $isian )->length
+			|| ( $id && $cari->query( '//label[@for="' . $id . '"]' )->length );
+		sama( true, $label, 'label untuk ' . $isian->getAttribute( 'name' ) . ' di ' . $nama );
+	}
+	$id = array_map( static fn( $e ) => $e->getAttribute( 'id' ), iterator_to_array( $cari->query( '//*[@id]' ) ) );
+	sama( array(), array_values( array_diff_key( $id, array_unique( $id ) ) ), "id ganda di $nama" );
+	sama( 1, $cari->query( '//h1' )->length, "satu h1 di $nama" );
+}
+
 tes( 'Semua kelas CSS milik PIKAT, dan setiap isian punya label', function () {
 	foreach ( semua_halaman_petugas() as $nama => $html ) {
-		$cari = dokumen( $html );
-		foreach ( $cari->query( '//*[@class]' ) as $elemen ) {
-			foreach ( preg_split( '/\s+/', trim( $elemen->getAttribute( 'class' ) ) ) as $kelas ) {
-				sama( true, str_starts_with( $kelas, 'pikat-' ), "kelas $kelas di $nama" );
-			}
-		}
-		foreach ( $cari->query( '//select | //textarea | //input[not(@type="hidden")]' ) as $isian ) {
-			$id    = $isian->getAttribute( 'id' );
-			$label = $isian->hasAttribute( 'aria-label' )
-				|| $cari->query( 'ancestor::label', $isian )->length
-				|| ( $id && $cari->query( '//label[@for="' . $id . '"]' )->length );
-			sama( true, $label, 'label untuk ' . $isian->getAttribute( 'name' ) . ' di ' . $nama );
-		}
-		$id = array_map( static fn( $e ) => $e->getAttribute( 'id' ), iterator_to_array( $cari->query( '//*[@id]' ) ) );
-		sama( array(), array_values( array_diff_key( $id, array_unique( $id ) ) ), "id ganda di $nama" );
-		sama( 1, $cari->query( '//h1' )->length, "satu h1 di $nama" );
+		periksa_markup( $nama, $html );
 	}
 } );
 
