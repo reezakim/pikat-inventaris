@@ -7,12 +7,16 @@ namespace Pikat\Unit;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Jenis;
 use Pikat\Teks;
 use Pikat\Tempat;
 
 defined( 'ABSPATH' ) || exit;
 
 const JUMLAH_MAKSIMAL = 9999;
+
+/** Sekali simpan (K-5). */
+const UNIT_SEKALIGUS = 50;
 
 /**
  * Unit beserta pinjaman berjalannya. Paling banyak satu, karena kunci_unit_id unik,
@@ -40,6 +44,14 @@ function daftar( bool $arsip = false ): array {
 	global $wpdb;
 	return $wpdb->get_results(
 		$wpdb->prepare( PILIH . 'WHERE ( u.diarsipkan_pada IS NOT NULL ) = %d ORDER BY u.nomor', ...tabel_pilih(), ...array( (int) $arsip ) )
+	);
+}
+
+/** Yang diarsipkan ikut, di urutan paling bawah. */
+function milik_jenis( int $jenis_id ): array {
+	global $wpdb;
+	return $wpdb->get_results(
+		$wpdb->prepare( PILIH . 'WHERE u.jenis_id = %d ORDER BY u.diarsipkan_pada IS NOT NULL, u.nomor', ...tabel_pilih(), ...array( $jenis_id ) )
 	);
 }
 
@@ -71,26 +83,85 @@ function sidik_kelengkapan( int $unit_id ): string {
 }
 
 /**
- * @param array $isian nomor, nama, tempat_asal_id, catatan, kelengkapan.
+ * @param array $isian nomor, jenis_id, tempat_asal_id, catatan, kelengkapan.
  * @return int ID unit.
  */
 function tambah( array $isian ): int {
+	return tambah_banyak( $isian, 1 )[0];
+}
+
+/**
+ * Beberapa unit dengan nomor berurutan, tersimpan semua atau tidak sama sekali (K-5).
+ *
+ * @param array $isian Sama seperti tambah(). Nomornya dipakai unit pertama.
+ * @return int[] ID unit.
+ */
+function tambah_banyak( array $isian, int $jumlah ): array {
 	$data   = periksa_isian( $isian );
 	$barang = periksa_kelengkapan( $isian['kelengkapan'] );
+	$nomor  = nomor_berurutan( $data['nomor'], $jumlah );
 
 	return Database\transaksi(
-		static function () use ( $data, $barang ): int {
+		static function () use ( $data, $barang, $nomor ): array {
+			$jenis = Jenis\kunci_aktif( $data['jenis_id'] );
 			pastikan_tempat_asal( $data['tempat_asal_id'] );
-			$data += array(
-				'tempat_sekarang_id' => $data['tempat_asal_id'],
-				'dibuat_pada'        => current_time( 'mysql', true ),
-			);
+			pastikan_nomor_bebas( $nomor );
+			$data['nama']               = $jenis->nama;
+			$data['tempat_sekarang_id'] = $data['tempat_asal_id'];
+			$data['dibuat_pada']        = current_time( 'mysql', true );
 
-			$id = Database\sisip( 'unit', $data, pesan_nomor_ganda( $data['nomor'] ) );
-			simpan_kelengkapan( $id, $barang );
-			Database\catat( 'tambah', 'unit', $id );
-			return $id;
+			$hasil = array();
+			foreach ( $nomor as $satu ) {
+				// Tetap bisa keduluan petugas lain setelah dicek. Kunci uniknya yang memutuskan.
+				$id = Database\sisip( 'unit', array( 'nomor' => $satu ) + $data, pesan_nomor_ganda( $satu ) );
+				simpan_kelengkapan( $id, $barang );
+				Database\catat( 'tambah', 'unit', $id );
+				$hasil[] = $id;
+			}
+			return $hasil;
 		}
+	);
+}
+
+/**
+ * Angka di ujungnya yang bertambah, dan nol di depannya dipertahankan: RTR-09, RTR-10.
+ *
+ * @return string[]
+ */
+function nomor_berurutan( string $awal, int $jumlah ): array {
+	if ( $jumlah < 1 || $jumlah > UNIT_SEKALIGUS ) {
+		/* translators: %d: jumlah unit terbanyak. */
+		throw new Gagal( sprintf( __( 'Jumlah unit diisi 1 sampai %d sekali simpan.', 'pikat-pinjam-alat' ), UNIT_SEKALIGUS ) );
+	}
+	if ( 1 === $jumlah ) {
+		return array( $awal );
+	}
+	// Dibatasi 15 angka, karena di atas itu PHP mulai membulatkan.
+	if ( ! preg_match( '/^(.*?)([0-9]{1,15})$/u', $awal, $bagian ) || preg_match( '/[0-9]$/', $bagian[1] ) ) {
+		throw new Gagal( __( 'Untuk beberapa unit sekaligus, nomor pertamanya harus diakhiri angka, misalnya RTR-01.', 'pikat-pinjam-alat' ) );
+	}
+	$hasil = array();
+	for ( $i = 0; $i < $jumlah; $i++ ) {
+		$angka   = str_pad( (string) ( (int) $bagian[2] + $i ), strlen( $bagian[2] ), '0', STR_PAD_LEFT );
+		$hasil[] = Teks\wajib( $bagian[1] . $angka, __( 'Nomor unit', 'pikat-pinjam-alat' ), 100 );
+	}
+	return $hasil;
+}
+
+/** Semua yang bentrok disebut sekaligus, supaya petugas tidak mencoba satu per satu. */
+function pastikan_nomor_bebas( array $nomor ): void {
+	global $wpdb;
+	$tanda = implode( ', ', array_fill( 0, count( $nomor ), '%s' ) );
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders -- isinya hanya deretan %s.
+	$ada = $wpdb->get_col( $wpdb->prepare( "SELECT nomor FROM %i WHERE nomor IN ( $tanda ) ORDER BY id", Database\tabel( 'unit' ), ...$nomor ) );
+	if ( ! $ada ) {
+		return;
+	}
+	throw new Gagal(
+		1 === count( $nomor )
+			? pesan_nomor_ganda( $nomor[0] )
+			/* translators: %s: daftar nomor unit. */
+			: sprintf( __( 'Nomor %s sudah dipakai, jadi belum ada unit yang disimpan. Mulai dari nomor lain.', 'pikat-pinjam-alat' ), implode( ', ', $ada ) )
 	);
 }
 
@@ -104,7 +175,9 @@ function ubah( int $id, array $isian, ?string $sidik = null ): void {
 
 	Database\transaksi(
 		static function () use ( $id, $data, $barang, $sidik ): void {
-			$unit = kunci( $id );
+			// Jenis selalu lebih dulu dari unit, supaya dua petugas tidak saling menunggu tanpa akhir.
+			$data['nama'] = Jenis\kunci_aktif( $data['jenis_id'] )->nama;
+			$unit         = kunci( $id );
 			if ( null !== $unit->diarsipkan_pada ) {
 				throw new Gagal( __( 'Unit yang diarsipkan tidak bisa diubah.', 'pikat-pinjam-alat' ) );
 			}
@@ -193,7 +266,7 @@ function kunci( int $id ): object {
 function periksa_isian( array $isian ): array {
 	return array(
 		'nomor'          => Teks\wajib( $isian['nomor'], __( 'Nomor unit', 'pikat-pinjam-alat' ), 100 ),
-		'nama'           => Teks\wajib( $isian['nama'], __( 'Nama unit', 'pikat-pinjam-alat' ), 191 ),
+		'jenis_id'       => (int) $isian['jenis_id'],
 		'tempat_asal_id' => (int) $isian['tempat_asal_id'],
 		'catatan'        => Teks\opsional( $isian['catatan'], __( 'Catatan', 'pikat-pinjam-alat' ), 5000 ),
 	);
@@ -226,11 +299,19 @@ function periksa_kelengkapan( array $baris ): array {
 	return $hasil;
 }
 
+function simpan_kelengkapan( int $unit_id, array $barang ): void {
+	samakan_kelengkapan( 'kelengkapan_unit', array( 'unit_id' => $unit_id ), kelengkapan( $unit_id ), $barang );
+}
+
 /**
  * Baris lama diperbarui, bukan dihapus lalu dibuat ulang, supaya form Serahkan
  * yang sedang terbuka tetap menunjuk ke barang yang sama.
+ *
+ * @param string   $tabel  kelengkapan_unit, atau kelengkapan_jenis untuk kelengkapan baku.
+ * @param array    $induk  Kolom dan ID pemiliknya.
+ * @param object[] $semula Isinya sekarang.
  */
-function simpan_kelengkapan( int $unit_id, array $barang ): void {
+function samakan_kelengkapan( string $tabel, array $induk, array $semula, array $barang ): void {
 	$baru = array();
 	foreach ( $barang as $nama => $jumlah ) {
 		// Kunci array berupa angka diubah PHP menjadi int, padahal namanya teks.
@@ -240,17 +321,17 @@ function simpan_kelengkapan( int $unit_id, array $barang ): void {
 		);
 	}
 
-	foreach ( kelengkapan( $unit_id ) as $lama ) {
+	foreach ( $semula as $lama ) {
 		$kunci = strtolower( $lama->nama );
 		if ( isset( $baru[ $kunci ] ) ) {
-			Database\perbarui( 'kelengkapan_unit', $baru[ $kunci ], array( 'id' => $lama->id ) );
+			Database\perbarui( $tabel, $baru[ $kunci ], array( 'id' => $lama->id ) );
 			unset( $baru[ $kunci ] );
 		} else {
-			Database\hapus( 'kelengkapan_unit', array( 'id' => $lama->id ) );
+			Database\hapus( $tabel, array( 'id' => $lama->id ) );
 		}
 	}
 	foreach ( $baru as $data ) {
-		Database\sisip( 'kelengkapan_unit', array( 'unit_id' => $unit_id ) + $data, pesan_kelengkapan_ganda( $data['nama'] ) );
+		Database\sisip( $tabel, $induk + $data, pesan_kelengkapan_ganda( $data['nama'] ) );
 	}
 }
 

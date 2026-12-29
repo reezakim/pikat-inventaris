@@ -13,6 +13,7 @@
 namespace Pikat\Tes\Balapan;
 
 use Pikat\Database;
+use Pikat\Jenis;
 use Pikat\Gagal;
 use Pikat\Pinjaman;
 use Pikat\Tempat;
@@ -84,11 +85,23 @@ function pimpin(): void {
 	register_shutdown_function( __NAMESPACE__ . '\\hapus_tabel' );
 	Database\buat_tabel();
 	$tempat = Tempat\simpan( 0, 'Jurusan' );
+	$jenis  = Jenis\simpan(
+		0,
+		array(
+			'nama'           => 'Router latihan',
+			'kategori_id'    => 0,
+			'merek'          => '',
+			'spesifikasi'    => '',
+			'izin'           => 'tidak',
+			'maks_per_orang' => '',
+			'kelengkapan'    => array(),
+		)
+	);
 	for ( $i = 1; $i <= RONDE; $i++ ) {
 		Unit\tambah(
 			array(
 				'nomor'          => 'Router ' . $i,
-				'nama'           => 'Router latihan',
+				'jenis_id'       => $jenis,
 				'tempat_asal_id' => $tempat,
 				'catatan'        => '',
 				'kelengkapan'    => array( array( 'nama' => 'Adaptor', 'jumlah' => 1 ) ),

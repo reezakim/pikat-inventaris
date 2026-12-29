@@ -70,10 +70,16 @@ function isian_lama( string $aksi ): array {
 	return ( $titipan['aksi'] ?? '' ) === $aksi ? $titipan['isian'] : array();
 }
 
-/** Pembuka form yang mengubah data. Nonce-nya selalu ikut, jadi tidak bisa terlupa. */
-function buka_form( string $aksi, array $tersembunyi = array() ): void {
+/**
+ * Pembuka form yang mengubah data. Nonce-nya selalu ikut, jadi tidak bisa terlupa.
+ *
+ * @param bool $berkas Formnya mengirim berkas. Nama aksinya ikut ditulis di alamat,
+ *                     karena PHP mengosongkan seluruh isian kalau kirimannya terlalu besar.
+ */
+function buka_form( string $aksi, array $tersembunyi = array(), bool $berkas = false ): void {
+	$tujuan = admin_url( 'admin-post.php' . ( $berkas ? '?action=' . $aksi : '' ) );
 	?>
-	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+	<form method="post" action="<?php echo esc_url( $tujuan ); ?>"<?php echo $berkas ? ' enctype="multipart/form-data"' : ''; ?>>
 		<input type="hidden" name="action" value="<?php echo esc_attr( $aksi ); ?>">
 		<?php
 		wp_nonce_field( $aksi );

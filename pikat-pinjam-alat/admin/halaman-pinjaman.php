@@ -179,7 +179,7 @@ function tampilkan_form_serahkan(): void {
 			<p><?php esc_html_e( 'Belum ada unit yang tersedia. Tambahkan unit, atau selesaikan dulu pinjaman yang berjalan.', 'pikat-pinjam-alat' ); ?></p>
 			<div class="pikat-tombol">
 				<?php
-				tombol( alamat( 'pikat-unit' ), __( 'Buka daftar unit', 'pikat-pinjam-alat' ) );
+				tombol( alamat( 'pikat-unit' ), __( 'Buka daftar barang', 'pikat-pinjam-alat' ) );
 				tombol( alamat( 'pikat' ), __( 'Kembali ke pinjaman', 'pikat-pinjam-alat' ) );
 				?>
 			</div>

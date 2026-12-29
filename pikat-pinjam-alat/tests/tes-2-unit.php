@@ -7,16 +7,45 @@ namespace Pikat\Tes;
 
 use Pikat\Admin;
 use Pikat\Database;
+use Pikat\Jenis;
 use Pikat\Tempat;
 use Pikat\Unit;
 
 defined( 'ABSPATH' ) || exit;
 
+function isian_jenis( array $ganti = array() ): array {
+	return array_merge(
+		array(
+			'nama'           => 'Router latihan',
+			'kategori_id'    => 0,
+			'merek'          => '',
+			'spesifikasi'    => '',
+			'izin'           => 'tidak',
+			'maks_per_orang' => '',
+			'kelengkapan'    => array(),
+		),
+		$ganti
+	);
+}
+
+/** ID jenis dengan nama ini. Dibuatkan kalau belum ada. */
+function jenis_bernama( string $nama ): int {
+	foreach ( Jenis\daftar() as $jenis ) {
+		if ( $nama === $jenis->nama ) {
+			return (int) $jenis->id;
+		}
+	}
+	return Jenis\simpan( 0, isian_jenis( array( 'nama' => $nama ) ) );
+}
+
+/** @param array $ganti Boleh memakai nama, yaitu nama jenisnya. */
 function isian_unit( array $ganti = array() ): array {
+	$jenis_id = $ganti['jenis_id'] ?? jenis_bernama( $ganti['nama'] ?? 'Router latihan' );
+	unset( $ganti['nama'] );
 	return array_merge(
 		array(
 			'nomor'          => 'Router 03',
-			'nama'           => 'Router latihan',
+			'jenis_id'       => $jenis_id,
 			'tempat_asal_id' => 1,
 			'catatan'        => '',
 			'kelengkapan'    => array(
@@ -78,10 +107,9 @@ tes( 'A-1 mengubah nomor ke nomor unit lain ditolak', function () {
 	sama( 'Router 04', Unit\ambil( $dua )->nomor );
 } );
 
-tes( 'A-1 nomor, nama, dan tempat asal wajib', function () {
+tes( 'A-1 nomor dan tempat asal wajib', function () {
 	Tempat\simpan( 0, 'Jurusan' );
 	ditolak( fn() => Unit\tambah( isian_unit( array( 'nomor' => ' ' ) ) ), 'Nomor unit wajib diisi' );
-	ditolak( fn() => Unit\tambah( isian_unit( array( 'nama' => '' ) ) ), 'Nama unit wajib diisi' );
 	ditolak( fn() => Unit\tambah( isian_unit( array( 'tempat_asal_id' => 99 ) ) ), 'tempat asal' );
 } );
 
@@ -156,7 +184,7 @@ tes( 'Nama unit berisi script tampil sebagai teks biasa', function () {
 		'nama'        => '<script>alert(1)</script>',
 		'kelengkapan' => array( array( 'nama' => '"><script>alert(1)</script>', 'jumlah' => 1 ) ),
 	) ) );
-	foreach ( array( fn() => Admin\tampilkan_daftar_unit(), fn() => Admin\tampilkan_form_unit( $id ), fn() => Admin\tampilkan_halaman_tempat() ) as $halaman ) {
+	foreach ( array( fn() => Admin\tampilkan_daftar_jenis(), fn() => Admin\tampilkan_form_unit( $id ), fn() => Admin\tampilkan_halaman_tempat() ) as $halaman ) {
 		ob_start();
 		$halaman();
 		$html = ob_get_clean();

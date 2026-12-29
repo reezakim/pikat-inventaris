@@ -9,6 +9,8 @@
 namespace Pikat\Admin;
 
 use Pikat\Gagal;
+use Pikat\Jenis;
+use Pikat\Kategori;
 use Pikat\Peminjam;
 use Pikat\Penerimaan;
 use Pikat\Pinjaman;
@@ -30,6 +32,10 @@ defined( 'ABSPATH' ) || exit;
 function daftar_aksi(): array {
 	return array(
 		'pikat_simpan_tempat'      => __NAMESPACE__ . '\\tangani_simpan_tempat',
+		'pikat_simpan_kategori'    => __NAMESPACE__ . '\\tangani_simpan_kategori',
+		'pikat_hapus_kategori'     => __NAMESPACE__ . '\\tangani_hapus_kategori',
+		'pikat_simpan_jenis'       => __NAMESPACE__ . '\\tangani_simpan_jenis',
+		'pikat_arsipkan_jenis'     => __NAMESPACE__ . '\\tangani_arsipkan_jenis',
 		'pikat_simpan_unit'        => __NAMESPACE__ . '\\tangani_simpan_unit',
 		'pikat_arsipkan'           => __NAMESPACE__ . '\\tangani_arsipkan',
 		'pikat_sudah_pulang'       => __NAMESPACE__ . '\\tangani_sudah_pulang',
@@ -55,6 +61,11 @@ foreach ( daftar_aksi() as $nama_aksi => $penangan ) {
 
 /** Langkah 1 dan 2: hak akses, lalu nonce (H-2). */
 function pastikan_boleh( string $aksi ): void {
+	pastikan_akses();
+	check_admin_referer( $aksi );
+}
+
+function pastikan_akses(): void {
 	if ( ! current_user_can( 'pikat_kelola' ) ) {
 		wp_die(
 			esc_html__( 'Akunmu tidak punya izin mengelola PIKAT.', 'pikat-pinjam-alat' ),
@@ -65,7 +76,6 @@ function pastikan_boleh( string $aksi ): void {
 			)
 		);
 	}
-	check_admin_referer( $aksi );
 }
 
 /**
@@ -112,6 +122,45 @@ function kiriman_angka( string $kunci ): int {
 function kiriman_daftar( string $kunci ): array {
 	$nilai = wp_unslash( $_POST[ $kunci ] ?? array() );
 	return is_array( $nilai ) ? $nilai : array();
+}
+
+function kiriman_kelengkapan(): array {
+	$hasil = array();
+	foreach ( kiriman_daftar( 'kelengkapan' ) as $baris ) {
+		if ( is_array( $baris ) ) {
+			$hasil[] = array(
+				'nama'   => Teks\bersihkan( $baris['nama'] ?? '' ),
+				'jumlah' => angka( $baris['jumlah'] ?? 0 ),
+			);
+		}
+	}
+	return $hasil;
+}
+
+/** PHP mengosongkan semua isian kalau kirimannya melebihi post_max_size. */
+function kiriman_terpotong(): bool {
+	return ! $_POST && ! $_FILES && (int) ( $_SERVER['CONTENT_LENGTH'] ?? 0 ) > 0;
+}
+
+function kode_unggahan( string $kunci ): int {
+	$kode = $_FILES[ $kunci ]['error'] ?? UPLOAD_ERR_NO_FILE;
+	return is_int( $kode ) ? $kode : UPLOAD_ERR_PARTIAL;
+}
+
+/** @return string|null Letak foto yang diunggah. Isinya diperiksa Foto\simpan(), bukan di sini. */
+function kiriman_foto( string $kunci ): ?string {
+	$kode = kode_unggahan( $kunci );
+	if ( UPLOAD_ERR_NO_FILE === $kode ) {
+		return null;
+	}
+	if ( UPLOAD_ERR_INI_SIZE === $kode || UPLOAD_ERR_FORM_SIZE === $kode ) {
+		throw new Gagal( pesan_foto_besar() );
+	}
+	// Memastikan letaknya benar dari PHP, bukan berkas server yang disebut pengirim.
+	if ( UPLOAD_ERR_OK !== $kode || ! is_uploaded_file( $_FILES[ $kunci ]['tmp_name'] ) ) {
+		throw new Gagal( __( 'Fotonya tidak terkirim dengan utuh. Coba lagi.', 'pikat-pinjam-alat' ) );
+	}
+	return $_FILES[ $kunci ]['tmp_name'];
 }
 
 function kiriman_peminjam(): array {
@@ -170,19 +219,12 @@ function tangani_simpan_unit(): void {
 	$sidik = kiriman_teks( 'sidik' );
 	$isian = array(
 		'nomor'          => kiriman_teks( 'nomor' ),
-		'nama'           => kiriman_teks( 'nama' ),
+		'jenis_id'       => kiriman_angka( 'jenis_id' ),
+		'jumlah_unit'    => kiriman_angka( 'jumlah_unit' ),
 		'tempat_asal_id' => kiriman_angka( 'tempat_asal_id' ),
 		'catatan'        => kiriman_paragraf( 'catatan' ),
-		'kelengkapan'    => array(),
+		'kelengkapan'    => kiriman_kelengkapan(),
 	);
-	foreach ( kiriman_daftar( 'kelengkapan' ) as $baris ) {
-		if ( is_array( $baris ) ) {
-			$isian['kelengkapan'][] = array(
-				'nama'   => Teks\bersihkan( $baris['nama'] ?? '' ),
-				'jumlah' => angka( $baris['jumlah'] ?? 0 ),
-			);
-		}
-	}
 
 	selesaikan(
 		'pikat_simpan_unit',
@@ -190,14 +232,108 @@ function tangani_simpan_unit(): void {
 			if ( $id ) {
 				Unit\ubah( $id, $isian, $sidik );
 			} else {
-				Unit\tambah( $isian );
+				$baru = Unit\tambah_banyak( $isian, $isian['jumlah_unit'] );
+				if ( count( $baru ) > 1 ) {
+					/* translators: 1: jumlah unit, 2: nomor pertama, 3: nomor terakhir. */
+					return sprintf( __( '%1$d unit disimpan: %2$s sampai %3$s.', 'pikat-pinjam-alat' ), count( $baru ), Unit\ambil( $baru[0] )->nomor, Unit\ambil( end( $baru ) )->nomor );
+				}
 			}
 			/* translators: %s: nomor unit. */
 			return sprintf( __( 'Unit %s disimpan.', 'pikat-pinjam-alat' ), $isian['nomor'] );
 		},
-		alamat( 'pikat-unit' ),
-		alamat( 'pikat-unit', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah' ) ),
+		alamat_jenis( $isian['jenis_id'] ),
+		alamat( 'pikat-unit', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah', 'jenis_id' => $isian['jenis_id'] ) ),
 		$isian
+	);
+}
+
+function tangani_simpan_jenis(): void {
+	pastikan_akses();
+	if ( kiriman_terpotong() ) {
+		// Nonce-nya ikut hilang, jadi hanya boleh menjelaskan dan tidak menyimpan apa pun.
+		titip_pesan( 'error', pesan_foto_besar() );
+		wp_safe_redirect( wp_get_raw_referer() ? wp_get_raw_referer() : alamat( 'pikat-unit' ) );
+		exit;
+	}
+	check_admin_referer( 'pikat_simpan_jenis' );
+
+	$id    = kiriman_angka( 'id' );
+	$hapus = '1' === kiriman_teks( 'hapus_foto' );
+	$isian = array(
+		'nama'           => kiriman_teks( 'nama' ),
+		'kategori_id'    => kiriman_angka( 'kategori_id' ),
+		'merek'          => kiriman_teks( 'merek' ),
+		'spesifikasi'    => kiriman_paragraf( 'spesifikasi' ),
+		'izin'           => kiriman_teks( 'izin' ),
+		'maks_per_orang' => kiriman_teks( 'maks_per_orang' ),
+		'kelengkapan'    => kiriman_kelengkapan(),
+		'foto_dipilih'   => UPLOAD_ERR_NO_FILE !== kode_unggahan( 'foto' ),
+	);
+
+	selesaikan(
+		'pikat_simpan_jenis',
+		static function () use ( $id, $isian, $hapus ): string {
+			Jenis\simpan( $id, $isian, kiriman_foto( 'foto' ), $hapus );
+			/* translators: %s: nama jenis. */
+			return sprintf( __( 'Jenis %s disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
+		},
+		$id ? alamat_jenis( $id ) : alamat( 'pikat-unit' ),
+		$id ? alamat_jenis( $id, 'ubah-jenis' ) : alamat( 'pikat-unit', array( 'tampil' => 'tambah-jenis' ) ),
+		$isian
+	);
+}
+
+function tangani_arsipkan_jenis(): void {
+	pastikan_boleh( 'pikat_arsipkan_jenis' );
+	$id = kiriman_angka( 'id' );
+
+	selesaikan(
+		'pikat_arsipkan_jenis',
+		static function () use ( $id ): string {
+			Jenis\arsipkan( $id );
+			/* translators: %s: nama jenis. */
+			return sprintf( __( '%s diarsipkan. Unit dan riwayatnya tetap bisa dilihat di Arsip.', 'pikat-pinjam-alat' ), Jenis\ambil( $id )->nama );
+		},
+		alamat( 'pikat-unit' ),
+		alamat_jenis( $id )
+	);
+}
+
+function tangani_simpan_kategori(): void {
+	pastikan_boleh( 'pikat_simpan_kategori' );
+	$id      = kiriman_angka( 'id' );
+	$isian   = array(
+		'nama' => kiriman_teks( 'nama' ),
+		'ikon' => kiriman_teks( 'ikon' ),
+	);
+	$halaman = array( 'tampil' => 'kategori' );
+
+	selesaikan(
+		'pikat_simpan_kategori',
+		static function () use ( $id, $isian ): string {
+			Kategori\simpan( $id, $isian['nama'], $isian['ikon'] );
+			/* translators: %s: nama kategori. */
+			return sprintf( __( 'Kategori %s disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
+		},
+		alamat( 'pikat-unit', $halaman ),
+		alamat( 'pikat-unit', $id ? $halaman + array( 'id' => $id ) : $halaman ),
+		$isian
+	);
+}
+
+function tangani_hapus_kategori(): void {
+	pastikan_boleh( 'pikat_hapus_kategori' );
+	$id      = kiriman_angka( 'id' );
+	$halaman = alamat( 'pikat-unit', array( 'tampil' => 'kategori' ) );
+
+	selesaikan(
+		'pikat_hapus_kategori',
+		static function () use ( $id ): string {
+			Kategori\hapus( $id );
+			return __( 'Kategori dihapus.', 'pikat-pinjam-alat' );
+		},
+		$halaman,
+		$halaman
 	);
 }
 
@@ -210,9 +346,9 @@ function tangani_arsipkan(): void {
 		static function () use ( $id ): string {
 			Unit\arsipkan( $id );
 			/* translators: %s: nomor unit. */
-			return sprintf( __( '%s diarsipkan. Riwayatnya tetap bisa dilihat di Arsip.', 'pikat-pinjam-alat' ), Unit\ambil( $id )->nomor );
+			return sprintf( __( '%s diarsipkan. Riwayatnya tetap bisa dibuka dari halaman jenisnya.', 'pikat-pinjam-alat' ), Unit\ambil( $id )->nomor );
 		},
-		alamat( 'pikat-unit' ),
+		alamat_jenis( (int) ( Unit\ambil( $id )->jenis_id ?? 0 ) ),
 		alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) )
 	);
 }

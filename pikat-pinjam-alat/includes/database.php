@@ -10,7 +10,7 @@ use Pikat\Gagal;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '4';
+const VERSI = '5';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -42,8 +42,12 @@ function perbarui_struktur(): void {
 		buat_tabel();
 		// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
 		if ( struktur_lengkap() ) {
+			isi_jenis_unit();
 			update_option( 'pikat_versi_db', VERSI );
 		}
+	} catch ( Gagal $e ) {
+		// Situsnya tetap harus bisa dibuka. Versinya belum dicatat, jadi dicoba lagi saat halaman berikutnya dimuat.
+		error_log( 'PIKAT belum selesai memperbarui database.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 	} finally {
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', nama_kunci_pembaruan() ) );
 	}
@@ -61,6 +65,47 @@ function nama_kunci_pembaruan(): string {
 function buat_tabel(): array {
 	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 	return dbDelta( array_values( struktur() ) );
+}
+
+/**
+ * Mengelompokkan unit yang belum punya jenis menurut namanya (K-3).
+ *
+ * Kesamaan nama sengaja dinilai database, bukan PHP. Kunci unik di tabel jenis
+ * menganggap "Café" sama dengan "Cafe", dan PHP tidak.
+ */
+function isi_jenis_unit(): void {
+	global $wpdb;
+	transaksi(
+		static function () use ( $wpdb ): void {
+			// IGNORE melewati nama yang menurut kunci uniknya sudah ada.
+			$jenis = tulis(
+				static fn() => $wpdb->query(
+					$wpdb->prepare(
+						'INSERT IGNORE INTO %i ( nama, dibuat_pada ) SELECT TRIM( nama ), %s FROM %i WHERE jenis_id IS NULL ORDER BY id',
+						tabel( 'jenis' ),
+						current_time( 'mysql', true ),
+						tabel( 'unit' )
+					)
+				)
+			);
+			$unit  = tulis(
+				static fn() => $wpdb->query(
+					$wpdb->prepare(
+						'UPDATE %i u JOIN %i j ON j.nama = TRIM( u.nama ) SET u.jenis_id = j.id, u.nama = j.nama WHERE u.jenis_id IS NULL',
+						tabel( 'unit' ),
+						tabel( 'jenis' )
+					)
+				)
+			);
+			$sisa  = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i u LEFT JOIN %i j ON j.id = u.jenis_id WHERE j.id IS NULL', tabel( 'unit' ), tabel( 'jenis' ) ) );
+			if ( '0' !== $sisa ) {
+				throw gagal_simpan();
+			}
+			if ( $unit ) {
+				catat( 'kelompokkan_unit', 'jenis', 0, compact( 'jenis', 'unit' ) );
+			}
+		}
+	);
 }
 
 /** Kolomnya ikut dicek, karena pembaruan plugin sering hanya menambah kolom di tabel lama. */
@@ -102,6 +147,7 @@ function struktur(): array {
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   nomor varchar(100) NOT NULL,
   nama varchar(191) NOT NULL,
+  jenis_id bigint(20) unsigned NULL,
   tempat_asal_id bigint(20) unsigned NOT NULL,
   tempat_sekarang_id bigint(20) unsigned NOT NULL,
   kondisi varchar(20) NOT NULL DEFAULT 'baik',
@@ -109,6 +155,7 @@ function struktur(): array {
   dibuat_pada datetime NOT NULL,
   diarsipkan_pada datetime NULL,
   PRIMARY KEY  (id),
+  KEY jenis_id (jenis_id),
   UNIQUE KEY nomor (nomor)
 ) ENGINE=InnoDB {$c};",
 		'kelengkapan_unit'     => "CREATE TABLE {$p}kelengkapan_unit (
@@ -187,6 +234,38 @@ function struktur(): array {
   dibuat_oleh bigint(20) unsigned NOT NULL,
   PRIMARY KEY  (id),
   KEY pinjaman_id (pinjaman_id)
+) ENGINE=InnoDB {$c};",
+		'kategori'             => "CREATE TABLE {$p}kategori (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  nama varchar(191) NOT NULL,
+  ikon varchar(50) NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY nama (nama)
+) ENGINE=InnoDB {$c};",
+		'jenis'                => "CREATE TABLE {$p}jenis (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  nama varchar(191) NOT NULL,
+  kategori_id bigint(20) unsigned NULL,
+  merek varchar(191) NULL,
+  spesifikasi text NULL,
+  foto_id bigint(20) unsigned NULL,
+  cara_catat varchar(20) NOT NULL DEFAULT 'unit',
+  satuan varchar(30) NULL,
+  izin varchar(20) NOT NULL DEFAULT 'tidak',
+  maks_per_orang int(10) unsigned NULL,
+  dibuat_pada datetime NOT NULL,
+  diarsipkan_pada datetime NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY nama (nama),
+  KEY kategori_id (kategori_id)
+) ENGINE=InnoDB {$c};",
+		'kelengkapan_jenis'    => "CREATE TABLE {$p}kelengkapan_jenis (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  jenis_id bigint(20) unsigned NOT NULL,
+  nama varchar(191) NOT NULL,
+  jumlah int(10) unsigned NOT NULL DEFAULT 1,
+  PRIMARY KEY  (id),
+  UNIQUE KEY jenis_nama (jenis_id,nama)
 ) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

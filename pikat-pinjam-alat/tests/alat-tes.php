@@ -107,6 +107,52 @@ function kode_penolakan( callable $penangan ): int {
 }
 
 /**
+ * Foto disimpan di Media Library, jadi tabel dan folder unggahannya ikut dialihkan
+ * supaya media dan komentar situs asli tidak tersentuh.
+ */
+function dengan_media( callable $kerja ): void {
+	global $wpdb;
+	$asli   = array();
+	$folder = get_temp_dir() . uniqid( 'pikat-tes-' );
+	$alih   = static fn( array $dir ) => array_merge( $dir, array( 'path' => $folder, 'basedir' => $folder, 'subdir' => '', 'url' => 'http://contoh.test/unggahan', 'baseurl' => 'http://contoh.test/unggahan', 'error' => false ) );
+	try {
+		wp_mkdir_p( $folder );
+		foreach ( array( 'posts', 'postmeta', 'comments', 'commentmeta', 'term_relationships' ) as $nama ) {
+			$tiruan = 'tes_' . 'pikat_media_' . $nama;
+			$wpdb->query( $wpdb->prepare( 'CREATE TABLE IF NOT EXISTS %i LIKE %i', $tiruan, $wpdb->$nama ) );
+			$asli[ $nama ] = $wpdb->$nama;
+			$wpdb->$nama   = $tiruan;
+		}
+		add_filter( 'upload_dir', $alih );
+		wp_cache_flush();
+		$kerja();
+	} finally {
+		remove_filter( 'upload_dir', $alih );
+		foreach ( $asli as $nama => $tabel ) {
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->$nama ) );
+			$wpdb->$nama = $tabel;
+		}
+		wp_cache_flush();
+		array_map( 'unlink', glob( $folder . '/*' ) );
+		rmdir( $folder );
+	}
+}
+
+/** Berkas sementara tanpa akhiran nama, seperti unggahan yang baru diterima PHP. */
+function berkas_tes( string $isi ): string {
+	static $semua = array();
+	if ( ! $semua ) {
+		register_shutdown_function( static function () use ( &$semua ): void {
+			array_map( 'unlink', $semua );
+		} );
+	}
+	$berkas  = tempnam( get_temp_dir(), 'pikat' );
+	$semua[] = $berkas;
+	file_put_contents( $berkas, $isi );
+	return $berkas;
+}
+
+/**
  * Mengirim form seperti browser, lengkap dengan nonce-nya.
  *
  * @return array Pesan yang dititipkan untuk petugas: jenis, teks, aksi, isian, dan tujuan.
@@ -114,13 +160,15 @@ function kode_penolakan( callable $penangan ): int {
 function kirim_form( string $aksi, array $kiriman ): array {
 	$titipan = array();
 	$kunci   = 'pikat_pesan_' . get_current_user_id();
-	$tangkap = static function ( $nilai ) use ( &$titipan ): void {
+	// Ditangkap sebelum disimpan, supaya tidak tertukar kalau situsnya sedang dipakai.
+	$tangkap = static function ( $nilai ) use ( &$titipan ) {
 		$titipan = $nilai;
+		return $nilai;
 	};
 	$alihkan = static function ( string $tujuan ): never {
 		throw new Dialihkan( $tujuan );
 	};
-	add_action( 'set_transient_' . $kunci, $tangkap );
+	add_filter( 'pre_set_transient_' . $kunci, $tangkap );
 	add_filter( 'wp_redirect', $alihkan, 0 ); // Lebih dulu dari WP-CLI, yang mencetak peringatan.
 	$_POST                = wp_slash( $kiriman );
 	$_REQUEST['_wpnonce'] = wp_create_nonce( $aksi );
@@ -131,7 +179,7 @@ function kirim_form( string $aksi, array $kiriman ): array {
 	} finally {
 		$_POST = array();
 		unset( $_REQUEST['_wpnonce'] );
-		remove_action( 'set_transient_' . $kunci, $tangkap );
+		remove_filter( 'pre_set_transient_' . $kunci, $tangkap );
 		remove_filter( 'wp_redirect', $alihkan, 0 );
 		// Titipannya masuk ke tabel opsi asli, jadi harus dibersihkan.
 		delete_transient( $kunci );
