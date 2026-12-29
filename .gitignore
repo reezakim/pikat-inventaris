@@ -1,0 +1,8 @@
+# Rahasia: password dan kunci tidak boleh masuk riwayat Git
+.env
+
+# Setelan editor dan sistem operasi, berbeda di tiap komputer
+.vscode/
+.idea/
+*.swp
+.DS_Store
