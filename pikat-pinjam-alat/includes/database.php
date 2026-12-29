@@ -10,7 +10,7 @@ use Pikat\Gagal;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '1';
+const VERSI = '2';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -65,14 +65,14 @@ function struktur(): array {
 	$c = $wpdb->get_charset_collate();
 
 	return array(
-		'tempat'           => "CREATE TABLE {$p}tempat (
+		'tempat'               => "CREATE TABLE {$p}tempat (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   nama varchar(191) NOT NULL,
   aktif tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY  (id),
   UNIQUE KEY nama (nama)
 ) ENGINE=InnoDB {$c};",
-		'unit'             => "CREATE TABLE {$p}unit (
+		'unit'                 => "CREATE TABLE {$p}unit (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   nomor varchar(100) NOT NULL,
   nama varchar(191) NOT NULL,
@@ -85,7 +85,7 @@ function struktur(): array {
   PRIMARY KEY  (id),
   UNIQUE KEY nomor (nomor)
 ) ENGINE=InnoDB {$c};",
-		'kelengkapan_unit' => "CREATE TABLE {$p}kelengkapan_unit (
+		'kelengkapan_unit'     => "CREATE TABLE {$p}kelengkapan_unit (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   unit_id bigint(20) unsigned NOT NULL,
   nama varchar(191) NOT NULL,
@@ -93,7 +93,43 @@ function struktur(): array {
   PRIMARY KEY  (id),
   UNIQUE KEY unit_nama (unit_id,nama)
 ) ENGINE=InnoDB {$c};",
-		'log'              => "CREATE TABLE {$p}log (
+		'pinjaman'             => "CREATE TABLE {$p}pinjaman (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  unit_id bigint(20) unsigned NOT NULL,
+  kunci_unit_id bigint(20) unsigned NULL,
+  peminjam_nama varchar(191) NOT NULL,
+  peminjam_identitas varchar(100) NULL,
+  keperluan varchar(255) NULL,
+  status varchar(20) NOT NULL DEFAULT 'dipinjam',
+  diserahkan_pada datetime NOT NULL,
+  diserahkan_oleh bigint(20) unsigned NOT NULL,
+  tenggat datetime NOT NULL,
+  diterima_pada datetime NULL,
+  diterima_oleh bigint(20) unsigned NULL,
+  diterima_di bigint(20) unsigned NULL,
+  diperiksa_pada datetime NULL,
+  diperiksa_oleh bigint(20) unsigned NULL,
+  hasil_periksa varchar(20) NULL,
+  catatan text NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY kunci_unit_id (kunci_unit_id),
+  KEY unit_id (unit_id),
+  KEY status_tenggat (status,tenggat)
+) ENGINE=InnoDB {$c};",
+		'kelengkapan_pinjaman' => "CREATE TABLE {$p}kelengkapan_pinjaman (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  pinjaman_id bigint(20) unsigned NOT NULL,
+  nama varchar(191) NOT NULL,
+  jumlah_diserahkan int(10) unsigned NOT NULL,
+  jumlah_kembali int(10) unsigned NOT NULL DEFAULT 0,
+  status varchar(20) NOT NULL DEFAULT 'menunggu',
+  catatan text NULL,
+  diselesaikan_pada datetime NULL,
+  diselesaikan_oleh bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY pinjaman_nama (pinjaman_id,nama)
+) ENGINE=InnoDB {$c};",
+		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   user_id bigint(20) unsigned NOT NULL,
   aksi varchar(50) NOT NULL,

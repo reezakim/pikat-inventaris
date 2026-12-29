@@ -20,10 +20,12 @@ function daftarkan_menu(): void {
 		__( 'PIKAT', 'pikat-pinjam-alat' ),
 		'pikat_kelola',
 		'pikat',
-		__NAMESPACE__ . '\\halaman_utama',
+		__NAMESPACE__ . '\\halaman_pinjaman',
 		'dashicons-clipboard',
 		26
 	);
+	// Slug yang sama dengan induknya, supaya menu pertama tertulis Pinjaman.
+	add_submenu_page( 'pikat', __( 'Pinjaman', 'pikat-pinjam-alat' ), __( 'Pinjaman', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat', __NAMESPACE__ . '\\halaman_pinjaman' );
 	add_submenu_page( 'pikat', __( 'Unit', 'pikat-pinjam-alat' ), __( 'Unit', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat-unit', __NAMESPACE__ . '\\halaman_unit' );
 	add_submenu_page( 'pikat', __( 'Tempat', 'pikat-pinjam-alat' ), __( 'Tempat', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat-tempat', __NAMESPACE__ . '\\tampilkan_halaman_tempat' );
 }
@@ -32,14 +34,8 @@ function daftarkan_menu(): void {
 function muat_gaya( string $halaman ): void {
 	if ( str_contains( $halaman, 'page_pikat' ) ) {
 		wp_enqueue_style( 'pikat-admin', plugins_url( 'assets/admin.css', PIKAT_FILE ), array(), PIKAT_VERSI );
+		if ( 'serahkan' === kata_alamat( 'tampil' ) ) {
+			wp_enqueue_script( 'pikat-serahkan', plugins_url( 'assets/serahkan.js', PIKAT_FILE ), array(), PIKAT_VERSI, true );
+		}
 	}
-}
-
-function halaman_utama(): void {
-	?>
-	<div class="wrap">
-		<h1><?php esc_html_e( 'PIKAT', 'pikat-pinjam-alat' ); ?></h1>
-		<p><?php esc_html_e( 'Catat siapa membawa alat apa dan pastikan kelengkapannya kembali utuh.', 'pikat-pinjam-alat' ); ?></p>
-	</div>
-	<?php
 }

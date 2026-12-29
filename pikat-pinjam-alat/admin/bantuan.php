@@ -5,6 +5,10 @@
 
 namespace Pikat\Admin;
 
+use Pikat\Status;
+use Pikat\Teks;
+use Pikat\Waktu;
+
 defined( 'ABSPATH' ) || exit;
 
 /** Alamat halaman PIKAT di dashboard. */
@@ -19,6 +23,10 @@ function angka_alamat( string $kunci ): int {
 
 function kata_alamat( string $kunci ): string {
 	return sanitize_key( $_GET[ $kunci ] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+}
+
+function teks_alamat( string $kunci ): string {
+	return Teks\bersihkan( wp_unslash( $_GET[ $kunci ] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 }
 
 /**
@@ -93,6 +101,45 @@ function pilihan_tempat( string $nama, int $terpilih, string $ajakan ): void {
 		}
 	}
 	echo '</select>';
+}
+
+function tombol( string $alamat, string $teks, bool $utama = false ): void {
+	printf( '<a class="button%s" href="%s">%s</a>', $utama ? ' button-primary' : '', esc_url( $alamat ), esc_html( $teks ) );
+}
+
+/** Warnanya hanya bantuan, tulisannya selalu ada. */
+function label_status( string $kode ): void {
+	printf( '<span class="pikat-status pikat-status-%s">%s</span>', esc_attr( $kode ), esc_html( Status\nama( $kode ) ) );
+}
+
+/** Satu baris rincian. Yang tidak diisi dilewati. */
+function baris_rincian( string $label, string|\Closure|null $isi ): void {
+	if ( null === $isi || '' === $isi ) {
+		return;
+	}
+	echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>';
+	if ( $isi instanceof \Closure ) {
+		$isi();
+	} else {
+		echo nl2br( esc_html( $isi ) );
+	}
+	echo '</td></tr>';
+}
+
+/** Misalnya "Hari ini 15.00 oleh Petugas Satu". Akun petugas bisa saja sudah dihapus. */
+function oleh( string $utc, ?string $user_id ): string {
+	$user = get_userdata( (int) $user_id );
+	/* translators: 1: waktu, 2: nama petugas. */
+	return sprintf( __( '%1$s oleh %2$s', 'pikat-pinjam-alat' ), Waktu\tampil( $utc ), $user ? $user->display_name : __( 'petugas yang akunnya sudah dihapus', 'pikat-pinjam-alat' ) );
+}
+
+/** Zona waktu yang salah membuat tenggat meleset berjam-jam, jadi selalu diperlihatkan. */
+function keterangan_zona(): void {
+	printf(
+		'<p class="description">%s</p>',
+		/* translators: 1: jam sekarang, 2: nama zona waktu. */
+		esc_html( sprintf( __( 'Menurut jam situs, sekarang %1$s (%2$s).', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( Waktu\sekarang() ), wp_timezone_string() ) )
+	);
 }
 
 /** Dipakai kalau ID di alamat tidak menunjuk ke data mana pun. */

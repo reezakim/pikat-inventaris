@@ -24,11 +24,87 @@
 	width: 5.5em;
 }
 
+.pikat-bersih {
+	clear: both;
+}
+
+.pikat-cari {
+	display: flex;
+	float: right;
+	gap: 6px;
+	margin: 6px 0 10px;
+}
+
+.pikat-kelengkapan legend {
+	margin-bottom: 8px;
+	font-weight: 600;
+}
+
+/* Kelas ini memakai display, yang kalau dibiarkan mengalahkan atribut hidden. */
+.pikat-kelengkapan[hidden] {
+	display: none;
+}
+
+.pikat-rincian th,
+.pikat-rincian td {
+	padding-top: 8px;
+	padding-bottom: 8px;
+}
+
+.wp-core-ui .button.pikat-bahaya {
+	border-color: #b32d2e;
+	color: #b32d2e;
+}
+
+/* Status selalu ditulis. Warna hanya membantu mata menemukan yang mendesak. */
+.pikat-status {
+	display: inline-block;
+	padding: 2px 8px;
+	border-left: 4px solid #787c82;
+	background: #f0f0f1;
+	color: #1d2327;
+	white-space: nowrap;
+}
+
+.pikat-status-terlambat,
+.pikat-status-rusak {
+	border-color: #b32d2e;
+	background: #fcf0f1;
+	font-weight: 600;
+}
+
+.pikat-status-perlu_dicek,
+.pikat-status-salah_tempat {
+	border-color: #996800;
+	background: #fcf9e8;
+}
+
+.pikat-status-dipinjam {
+	border-color: #2271b1;
+	background: #f0f6fc;
+}
+
+.pikat-status-tersedia,
+.pikat-status-selesai {
+	border-color: #008a20;
+	background: #edfaef;
+}
+
 @media screen and (max-width: 782px) {
 	/*
 	 * Bawaan WordPress menyembunyikan kolom di HP sampai barisnya dibuka.
 	 * Petugas butuh status dan tombolnya langsung, jadi semua ditampilkan.
 	 */
+	.pikat-cari {
+		float: none;
+		clear: both;
+	}
+
+	.pikat-cari input[type="search"] {
+		flex: 1;
+		min-width: 0;
+	}
+
 	.pikat-tabel thead {
 		display: none;
 	}

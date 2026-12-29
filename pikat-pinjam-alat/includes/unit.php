@@ -14,22 +14,30 @@ defined( 'ABSPATH' ) || exit;
 
 const JUMLAH_MAKSIMAL = 9999;
 
-function ambil( int $id ): ?object {
-	global $wpdb;
-	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', Database\tabel( 'unit' ), $id ) );
+/**
+ * Unit beserta pinjaman berjalannya. Paling banyak satu, karena kunci_unit_id unik,
+ * jadi satu unit tidak mungkin muncul dua kali.
+ */
+const PILIH = 'SELECT u.*, asal.nama AS tempat_asal, sekarang.nama AS tempat_sekarang,
+		p.id AS pinjaman_id, p.status AS status_pinjaman, p.peminjam_nama, p.tenggat, p.diterima_pada
+	FROM %i u
+	LEFT JOIN %i asal ON asal.id = u.tempat_asal_id
+	LEFT JOIN %i sekarang ON sekarang.id = u.tempat_sekarang_id
+	LEFT JOIN %i p ON p.kunci_unit_id = u.id ';
+
+function tabel_pilih(): array {
+	return array_map( 'Pikat\\Database\\tabel', array( 'unit', 'tempat', 'tempat', 'pinjaman' ) );
 }
 
-function daftar(): array {
+function ambil( int $id ): ?object {
+	global $wpdb;
+	return $wpdb->get_row( $wpdb->prepare( PILIH . 'WHERE u.id = %d', ...tabel_pilih(), ...array( $id ) ) );
+}
+
+function daftar( bool $arsip = false ): array {
 	global $wpdb;
 	return $wpdb->get_results(
-		$wpdb->prepare(
-			'SELECT u.*, asal.nama AS tempat_asal
-			FROM %i u
-			LEFT JOIN %i asal ON asal.id = u.tempat_asal_id
-			ORDER BY u.nomor',
-			Database\tabel( 'unit' ),
-			Database\tabel( 'tempat' )
-		)
+		$wpdb->prepare( PILIH . 'WHERE ( u.diarsipkan_pada IS NOT NULL ) = %d ORDER BY u.nomor', ...tabel_pilih(), ...array( (int) $arsip ) )
 	);
 }
 
@@ -111,6 +119,26 @@ function ubah( int $id, array $isian, ?string $sidik = null ): void {
 			Database\perbarui( 'unit', $data, array( 'id' => $id ), pesan_nomor_ganda( $data['nomor'] ) );
 			simpan_kelengkapan( $id, $barang );
 			Database\catat( 'ubah', 'unit', $id );
+		}
+	);
+}
+
+/** Unit tidak pernah dihapus, supaya riwayat pinjamannya tetap bisa dibaca (A-3). */
+function arsipkan( int $id ): void {
+	Database\transaksi(
+		static function () use ( $id ): void {
+			kunci( $id );
+			$unit = ambil( $id );
+			if ( null !== $unit->diarsipkan_pada ) {
+				/* translators: %s: nomor unit. */
+				throw new Gagal( sprintf( __( '%s sudah diarsipkan.', 'pikat-pinjam-alat' ), $unit->nomor ) );
+			}
+			if ( null !== $unit->pinjaman_id ) {
+				/* translators: %s: nomor unit. */
+				throw new Gagal( sprintf( __( '%s belum bisa diarsipkan: masih punya pinjaman berjalan. Selesaikan dulu pinjamannya.', 'pikat-pinjam-alat' ), $unit->nomor ) );
+			}
+			Database\perbarui( 'unit', array( 'diarsipkan_pada' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
+			Database\catat( 'arsipkan', 'unit', $id );
 		}
 	);
 }

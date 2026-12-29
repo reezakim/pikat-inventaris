@@ -9,9 +9,11 @@
 namespace Pikat\Admin;
 
 use Pikat\Gagal;
+use Pikat\Pinjaman;
 use Pikat\Teks;
 use Pikat\Tempat;
 use Pikat\Unit;
+use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,6 +27,10 @@ function daftar_aksi(): array {
 	return array(
 		'pikat_simpan_tempat' => __NAMESPACE__ . '\\tangani_simpan_tempat',
 		'pikat_simpan_unit'   => __NAMESPACE__ . '\\tangani_simpan_unit',
+		'pikat_arsipkan'      => __NAMESPACE__ . '\\tangani_arsipkan',
+		'pikat_serahkan'      => __NAMESPACE__ . '\\tangani_serahkan',
+		'pikat_ubah_tenggat'  => __NAMESPACE__ . '\\tangani_ubah_tenggat',
+		'pikat_batalkan'      => __NAMESPACE__ . '\\tangani_batalkan',
 	);
 }
 
@@ -150,6 +156,93 @@ function tangani_simpan_unit(): void {
 		},
 		alamat( 'pikat-unit' ),
 		alamat( 'pikat-unit', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah' ) ),
+		$isian
+	);
+}
+
+function tangani_arsipkan(): void {
+	pastikan_boleh( 'pikat_arsipkan' );
+	$id = kiriman_angka( 'id' );
+
+	selesaikan(
+		'pikat_arsipkan',
+		static function () use ( $id ): string {
+			Unit\arsipkan( $id );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( '%s diarsipkan. Riwayatnya tetap bisa dilihat di Arsip.', 'pikat-pinjam-alat' ), Unit\ambil( $id )->nomor );
+		},
+		alamat( 'pikat-unit' ),
+		alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) )
+	);
+}
+
+function tangani_serahkan(): void {
+	pastikan_boleh( 'pikat_serahkan' );
+
+	$unit_id = kiriman_angka( 'unit_id' );
+	$isian   = array(
+		'unit_id'            => $unit_id,
+		'peminjam_nama'      => kiriman_teks( 'peminjam_nama' ),
+		'peminjam_identitas' => kiriman_teks( 'peminjam_identitas' ),
+		'keperluan'          => kiriman_teks( 'keperluan' ),
+		'tenggat'            => kiriman_teks( 'tenggat' ),
+		'kelengkapan'        => array(),
+	);
+	$dibawa  = kiriman_daftar( 'kelengkapan' )[ $unit_id ] ?? array();
+	foreach ( is_array( $dibawa ) ? $dibawa : array() as $id => $jumlah ) {
+		// Isian yang dikosongkan bukan berarti 0. Dilewati, supaya petugas diminta mengecek lagi.
+		if ( is_numeric( $jumlah ) ) {
+			$isian['kelengkapan'][ (int) $id ] = angka( $jumlah );
+		}
+	}
+
+	selesaikan(
+		'pikat_serahkan',
+		static function () use ( $isian ): string {
+			$pinjaman = Pinjaman\ambil( Pinjaman\serahkan( $isian ) );
+			/* translators: 1: nomor unit, 2: nama peminjam, 3: tenggat. */
+			return sprintf( __( '%1$s diserahkan ke %2$s sampai %3$s.', 'pikat-pinjam-alat' ), $pinjaman->nomor, $pinjaman->peminjam_nama, Waktu\tampil_kalimat( $pinjaman->tenggat ) );
+		},
+		alamat( 'pikat' ),
+		alamat( 'pikat', array( 'tampil' => 'serahkan' ) ),
+		$isian
+	);
+}
+
+function tangani_ubah_tenggat(): void {
+	pastikan_boleh( 'pikat_ubah_tenggat' );
+	$id     = kiriman_angka( 'id' );
+	$isian  = array( 'tenggat' => kiriman_teks( 'tenggat' ) );
+	$detail = alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_ubah_tenggat',
+		static function () use ( $id, $isian ): string {
+			Pinjaman\ubah_tenggat( $id, $isian['tenggat'] );
+			$pinjaman = Pinjaman\ambil( $id );
+			/* translators: 1: nomor unit, 2: tenggat. */
+			return sprintf( __( 'Tenggat %1$s diubah menjadi %2$s.', 'pikat-pinjam-alat' ), $pinjaman->nomor, Waktu\tampil_kalimat( $pinjaman->tenggat ) );
+		},
+		$detail,
+		$detail,
+		$isian
+	);
+}
+
+function tangani_batalkan(): void {
+	pastikan_boleh( 'pikat_batalkan' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'alasan' => kiriman_teks( 'alasan' ) );
+
+	selesaikan(
+		'pikat_batalkan',
+		static function () use ( $id, $isian ): string {
+			Pinjaman\batalkan( $id, $isian['alasan'] );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( 'Pinjaman %s dibatalkan.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor );
+		},
+		alamat( 'pikat' ),
+		alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ),
 		$isian
 	);
 }
