@@ -16,13 +16,13 @@ defined( 'ABSPATH' ) || exit;
  * Pinjaman yang statusnya sudah berubah tidak lagi menampilkan form lamanya,
  * karena form itu pasti ditolak saat dikirim.
  */
-function pinjaman_berstatus( int $id, string $status ): ?object {
+function pinjaman_berstatus( int $id, string|array $status ): ?object {
 	$pinjaman = Pinjaman\ambil( $id );
 	if ( ! $pinjaman ) {
 		tampilkan_tidak_ditemukan( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'pikat' ) );
 		return null;
 	}
-	if ( $status !== $pinjaman->status ) {
+	if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
 		tampilkan_detail_pinjaman( $id );
 		return null;
 	}
@@ -30,7 +30,7 @@ function pinjaman_berstatus( int $id, string $status ): ?object {
 }
 
 function tampilkan_form_terima( int $id ): void {
-	$pinjaman = pinjaman_berstatus( $id, 'dipinjam' );
+	$pinjaman = pinjaman_berstatus( $id, Penerimaan\BISA_DITERIMA );
 	if ( ! $pinjaman ) {
 		return;
 	}

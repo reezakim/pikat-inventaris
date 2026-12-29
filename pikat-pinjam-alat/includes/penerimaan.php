@@ -17,6 +17,9 @@ use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
 
+/** Unit yang dinyatakan hilang tetap diterima seperti biasa kalau ketemu (A-28). */
+const BISA_DITERIMA = array( 'dipinjam', 'hilang' );
+
 /** Hasil yang boleh dipilih saat menerima (A-14). */
 const HASIL_TERIMA = array( 'lengkap', 'belum_kembali', 'rusak' );
 
@@ -31,7 +34,7 @@ function terima( int $pinjaman_id, int $tempat_id, array $hasil, string $catatan
 
 	Pinjaman\urus(
 		$pinjaman_id,
-		'dipinjam',
+		BISA_DITERIMA,
 		static function ( object $pinjaman ) use ( $tempat_id, $hasil, $catatan ): void {
 			Tempat\pastikan_aktif( $tempat_id, __( 'Pilih tempat alat ini diterima.', 'pikat-pinjam-alat' ) );
 			$sekarang = Waktu\sekarang();

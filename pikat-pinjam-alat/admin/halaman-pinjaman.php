@@ -5,6 +5,7 @@
 
 namespace Pikat\Admin;
 
+use Pikat\Penerimaan;
 use Pikat\Pinjaman;
 use Pikat\Status;
 use Pikat\Tempat;
@@ -26,6 +27,9 @@ function halaman_pinjaman(): void {
 			break;
 		case 'periksa':
 			tampilkan_periksa( angka_alamat( 'id' ) );
+			break;
+		case 'hilang':
+			tampilkan_form_hilang( angka_alamat( 'id' ) );
 			break;
 		case 'tutup':
 			tampilkan_form_tutup( angka_alamat( 'id' ) );
@@ -96,7 +100,7 @@ function tampilkan_daftar_pinjaman(): void {
 					</td>
 					<td data-colname="<?php esc_attr_e( 'Peminjam', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( $unit->peminjam_nama ?? '-' ); ?></td>
 					<?php // Setelah alat diterima, tenggatnya sudah tidak perlu dikejar. ?>
-					<td data-colname="<?php esc_attr_e( 'Tenggat', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( 'dipinjam' === $unit->status_pinjaman ? Waktu\tampil( $unit->tenggat ) : '-' ); ?></td>
+					<td data-colname="<?php esc_attr_e( 'Tenggat', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( in_array( $unit->status_pinjaman, Penerimaan\BISA_DITERIMA, true ) ? Waktu\tampil( $unit->tenggat ) : '-' ); ?></td>
 					<td data-colname="<?php esc_attr_e( 'Status', 'pikat-pinjam-alat' ); ?>"><?php label_status( $unit->kode ); ?></td>
 					<td data-colname="<?php esc_attr_e( 'Aksi', 'pikat-pinjam-alat' ); ?>"><div class="pikat-tombol"><?php tombol_aksi( $unit ); ?></div></td>
 				</tr>
@@ -120,7 +124,7 @@ function tombol_aksi( object $unit ): void {
 
 /** Langkah berikutnya menurut status pinjaman. Yang sudah selesai tidak punya langkah lagi. */
 function tombol_lanjut( int $id, string $status ): void {
-	if ( 'dipinjam' === $status ) {
+	if ( in_array( $status, Penerimaan\BISA_DITERIMA, true ) ) {
 		tombol( alamat( 'pikat', array( 'tampil' => 'terima', 'id' => $id ) ), __( 'Terima', 'pikat-pinjam-alat' ), true );
 	} elseif ( 'diterima' === $status ) {
 		tombol( alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) ), __( 'Periksa', 'pikat-pinjam-alat' ), true );
@@ -259,6 +263,11 @@ function tampilkan_detail_pinjaman( int $id ): void {
 			baris_rincian( __( 'Keperluan', 'pikat-pinjam-alat' ), $pinjaman->keperluan );
 			baris_rincian( __( 'Diserahkan', 'pikat-pinjam-alat' ), oleh( $pinjaman->diserahkan_pada, $pinjaman->diserahkan_oleh ) );
 			baris_rincian( __( 'Tenggat', 'pikat-pinjam-alat' ), Waktu\tampil( $pinjaman->tenggat ) );
+			if ( $pinjaman->hilang_pada ) {
+				// Tetap tampil setelah unitnya ditemukan (A-28).
+				baris_rincian( __( 'Dinyatakan hilang', 'pikat-pinjam-alat' ), oleh( $pinjaman->hilang_pada, $pinjaman->hilang_oleh ) );
+				baris_rincian( __( 'Alasan hilang', 'pikat-pinjam-alat' ), $pinjaman->hilang_alasan );
+			}
 			if ( $pinjaman->diterima_pada ) {
 				baris_rincian( __( 'Diterima', 'pikat-pinjam-alat' ), oleh( $pinjaman->diterima_pada, $pinjaman->diterima_oleh ) );
 				baris_rincian( __( 'Diterima di', 'pikat-pinjam-alat' ), Tempat\ambil( (int) $pinjaman->diterima_di )->nama ?? null );
@@ -297,9 +306,51 @@ function tampilkan_detail_pinjaman( int $id ): void {
 		<?php
 		if ( 'dipinjam' === $pinjaman->status ) {
 			tampilkan_form_tenggat( $pinjaman );
+			?>
+			<h2><?php esc_html_e( 'Unit tidak kembali', 'pikat-pinjam-alat' ); ?></h2>
+			<p><?php esc_html_e( 'Kalau peminjamnya sudah dihubungi dan unitnya memang tidak ketemu.', 'pikat-pinjam-alat' ); ?></p>
+			<p><?php tombol( alamat( 'pikat', array( 'tampil' => 'hilang', 'id' => $id ) ), __( 'Nyatakan hilang', 'pikat-pinjam-alat' ) ); ?></p>
+			<?php
 			tampilkan_form_batal( $pinjaman );
 		}
 		?>
+	</div>
+	<?php
+}
+
+/** Halaman tersendiri yang menampilkan peminjamnya, supaya petugas menghubunginya dulu. */
+function tampilkan_form_hilang( int $id ): void {
+	$pinjaman = pinjaman_berstatus( $id, 'dipinjam' );
+	if ( ! $pinjaman ) {
+		return;
+	}
+	$lama = isian_lama( 'pikat_nyatakan_hilang' );
+	?>
+	<div class="wrap pikat">
+		<h1><?php /* translators: %s: nomor unit. */ echo esc_html( sprintf( __( 'Nyatakan %s hilang?', 'pikat-pinjam-alat' ), $pinjaman->nomor ) ); ?></h1>
+		<?php tampilkan_pesan(); ?>
+		<p><?php esc_html_e( 'Hubungi dulu peminjamnya. Setelah dinyatakan hilang, pinjaman ini tidak bisa dibatalkan dan tenggatnya tidak bisa diubah. Kalau unitnya ketemu, tekan Terima seperti biasa.', 'pikat-pinjam-alat' ); ?></p>
+
+		<table class="form-table pikat-rincian">
+			<?php
+			baris_rincian( __( 'Status', 'pikat-pinjam-alat' ), static fn() => label_status( Status\hitung_pinjaman( $pinjaman ) ) );
+			baris_rincian( __( 'Peminjam', 'pikat-pinjam-alat' ), $pinjaman->peminjam_nama );
+			baris_rincian( __( 'Identitas', 'pikat-pinjam-alat' ), $pinjaman->peminjam_identitas );
+			baris_rincian( __( 'Keperluan', 'pikat-pinjam-alat' ), $pinjaman->keperluan );
+			baris_rincian( __( 'Tenggat', 'pikat-pinjam-alat' ), Waktu\tampil( $pinjaman->tenggat ) );
+			?>
+		</table>
+
+		<?php buka_form( 'pikat_nyatakan_hilang', array( 'id' => $id ) ); ?>
+			<p>
+				<label for="pikat-alasan"><?php esc_html_e( 'Alasan', 'pikat-pinjam-alat' ); ?></label><br>
+				<input type="text" class="regular-text" id="pikat-alasan" name="alasan" maxlength="500" required value="<?php echo esc_attr( $lama['alasan'] ?? '' ); ?>">
+			</p>
+			<div class="pikat-tombol">
+				<button type="submit" class="button pikat-bahaya"><?php esc_html_e( 'Ya, nyatakan hilang', 'pikat-pinjam-alat' ); ?></button>
+				<?php tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
+			</div>
+		<?php tutup_form(); ?>
 	</div>
 	<?php
 }

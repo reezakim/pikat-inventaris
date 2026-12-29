@@ -20,6 +20,9 @@ function hitung( object $unit, ?string $sekarang = null ): string {
 	if ( null !== $unit->diarsipkan_pada ) {
 		return 'diarsipkan';
 	}
+	if ( 'hilang' === $unit->status_pinjaman ) {
+		return 'hilang';
+	}
 	if ( 'dipinjam' === $unit->status_pinjaman ) {
 		return terlambat( $unit->tenggat, null, $sekarang ) ? 'terlambat' : 'dipinjam';
 	}
@@ -54,6 +57,7 @@ function terlambat( string $tenggat, ?string $diterima_pada = null, ?string $sek
 function nama( string $kode ): string {
 	return array(
 		'diarsipkan'   => __( 'Diarsipkan', 'pikat-pinjam-alat' ),
+		'hilang'       => __( 'Hilang', 'pikat-pinjam-alat' ),
 		'dipinjam'     => __( 'Dipinjam', 'pikat-pinjam-alat' ),
 		'terlambat'    => __( 'Terlambat', 'pikat-pinjam-alat' ),
 		'perlu_dicek'  => __( 'Perlu dicek', 'pikat-pinjam-alat' ),

@@ -81,6 +81,9 @@ tes( 'A-4 status diperiksa menurut urutannya', function () {
 	);
 	sama( 'diarsipkan', Status\hitung( $unit, $sekarang ) );
 	$unit->diarsipkan_pada = null;
+	$unit->status_pinjaman = 'hilang';
+	sama( 'hilang', Status\hitung( $unit, $sekarang ) );
+	$unit->status_pinjaman = 'dipinjam';
 	sama( 'terlambat', Status\hitung( $unit, $sekarang ) );
 	$unit->tenggat = '2027-01-05 08:00:00';
 	sama( 'dipinjam', Status\hitung( $unit, $sekarang ), 'tepat di tenggat belum terlambat' );
@@ -290,7 +293,7 @@ tes( 'Daftar pinjaman mendahulukan yang butuh tindakan', function () {
 	$nomor = static fn( $daftar ) => array_column( $daftar, 'nomor' );
 	$semua = Pinjaman\yang_diurus();
 	sama( array( 'Telat', 'Cek', 'Nyasar', 'Dekat', 'Lama' ), $nomor( $semua ) );
-	sama( array( 'dipinjam' => 3, 'terlambat' => 1, 'perlu_dicek' => 1, 'salah_tempat' => 1 ), Pinjaman\hitungan( $semua ) );
+	sama( array( 'dipinjam' => 3, 'terlambat' => 1, 'perlu_dicek' => 1, 'salah_tempat' => 1, 'hilang' => 0 ), Pinjaman\hitungan( $semua ) );
 	// Terlambat tetap dihitung dipinjam, karena alatnya memang masih di luar.
 	sama( array( 'Telat', 'Dekat', 'Lama' ), $nomor( Pinjaman\saring( $semua, 'dipinjam' ) ) );
 	sama( array( 'Dekat' ), $nomor( Pinjaman\saring( $semua, '', 'contoh satu' ) ) );

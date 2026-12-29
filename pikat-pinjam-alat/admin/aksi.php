@@ -27,18 +27,19 @@ defined( 'ABSPATH' ) || exit;
  */
 function daftar_aksi(): array {
 	return array(
-		'pikat_simpan_tempat'  => __NAMESPACE__ . '\\tangani_simpan_tempat',
-		'pikat_simpan_unit'    => __NAMESPACE__ . '\\tangani_simpan_unit',
-		'pikat_arsipkan'       => __NAMESPACE__ . '\\tangani_arsipkan',
-		'pikat_sudah_pulang'   => __NAMESPACE__ . '\\tangani_sudah_pulang',
-		'pikat_diperbaiki'     => __NAMESPACE__ . '\\tangani_diperbaiki',
-		'pikat_serahkan'       => __NAMESPACE__ . '\\tangani_serahkan',
-		'pikat_ubah_tenggat'   => __NAMESPACE__ . '\\tangani_ubah_tenggat',
-		'pikat_batalkan'       => __NAMESPACE__ . '\\tangani_batalkan',
-		'pikat_terima'         => __NAMESPACE__ . '\\tangani_terima',
-		'pikat_terima_susulan' => __NAMESPACE__ . '\\tangani_terima_susulan',
-		'pikat_tutup'          => __NAMESPACE__ . '\\tangani_tutup',
-		'pikat_periksa'        => __NAMESPACE__ . '\\tangani_periksa',
+		'pikat_simpan_tempat'   => __NAMESPACE__ . '\\tangani_simpan_tempat',
+		'pikat_simpan_unit'     => __NAMESPACE__ . '\\tangani_simpan_unit',
+		'pikat_arsipkan'        => __NAMESPACE__ . '\\tangani_arsipkan',
+		'pikat_sudah_pulang'    => __NAMESPACE__ . '\\tangani_sudah_pulang',
+		'pikat_diperbaiki'      => __NAMESPACE__ . '\\tangani_diperbaiki',
+		'pikat_serahkan'        => __NAMESPACE__ . '\\tangani_serahkan',
+		'pikat_ubah_tenggat'    => __NAMESPACE__ . '\\tangani_ubah_tenggat',
+		'pikat_nyatakan_hilang' => __NAMESPACE__ . '\\tangani_nyatakan_hilang',
+		'pikat_batalkan'        => __NAMESPACE__ . '\\tangani_batalkan',
+		'pikat_terima'          => __NAMESPACE__ . '\\tangani_terima',
+		'pikat_terima_susulan'  => __NAMESPACE__ . '\\tangani_terima_susulan',
+		'pikat_tutup'           => __NAMESPACE__ . '\\tangani_tutup',
+		'pikat_periksa'         => __NAMESPACE__ . '\\tangani_periksa',
 	);
 }
 
@@ -240,6 +241,24 @@ function tangani_ubah_tenggat(): void {
 		},
 		$detail,
 		$detail,
+		$isian
+	);
+}
+
+function tangani_nyatakan_hilang(): void {
+	pastikan_boleh( 'pikat_nyatakan_hilang' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'alasan' => kiriman_teks( 'alasan' ) );
+
+	selesaikan(
+		'pikat_nyatakan_hilang',
+		static function () use ( $id, $isian ): string {
+			Pinjaman\nyatakan_hilang( $id, $isian['alasan'] );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( '%s dinyatakan hilang. Kalau ketemu atau dikembalikan, tekan Terima.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor );
+		},
+		alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ),
+		alamat( 'pikat', array( 'tampil' => 'hilang', 'id' => $id ) ),
 		$isian
 	);
 }

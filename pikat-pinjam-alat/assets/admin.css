@@ -78,6 +78,7 @@
 }
 
 .pikat-status-terlambat,
+.pikat-status-hilang,
 .pikat-status-rusak {
 	border-color: #b32d2e;
 	background: #fcf0f1;

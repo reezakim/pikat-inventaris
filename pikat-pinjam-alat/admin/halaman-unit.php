@@ -114,8 +114,13 @@ function tampilkan_unit( int $id ): void {
 			baris_rincian( __( 'Status', 'pikat-pinjam-alat' ), static fn() => label_status( Status\hitung( $unit ) ) );
 			baris_rincian( __( 'Nama', 'pikat-pinjam-alat' ), $unit->nama );
 			baris_rincian( __( 'Tempat asal', 'pikat-pinjam-alat' ), $unit->tempat_asal );
-			// Selama dipinjam, unitnya dibawa orang, jadi tempat terakhirnya menyesatkan.
-			baris_rincian( __( 'Tempat sekarang', 'pikat-pinjam-alat' ), 'dipinjam' === $unit->status_pinjaman ? __( 'Dibawa peminjam', 'pikat-pinjam-alat' ) : $unit->tempat_sekarang );
+			// Selama dipinjam atau hilang, tempat terakhirnya menyesatkan.
+			$tempat_sekarang = match ( $unit->status_pinjaman ) {
+				'dipinjam' => __( 'Dibawa peminjam', 'pikat-pinjam-alat' ),
+				'hilang'   => __( 'Tidak diketahui', 'pikat-pinjam-alat' ),
+				default    => $unit->tempat_sekarang,
+			};
+			baris_rincian( __( 'Tempat sekarang', 'pikat-pinjam-alat' ), $tempat_sekarang );
 			baris_rincian( __( 'Kelengkapan', 'pikat-pinjam-alat' ), ringkas_kelengkapan( Unit\kelengkapan( $id ) ) );
 			baris_rincian( __( 'Catatan', 'pikat-pinjam-alat' ), $unit->catatan );
 			?>

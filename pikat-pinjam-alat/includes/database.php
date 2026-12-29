@@ -10,7 +10,7 @@ use Pikat\Gagal;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '2';
+const VERSI = '3';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -29,8 +29,8 @@ function perbarui_struktur(): void {
 		return;
 	}
 	buat_tabel();
-	// Kalau ada tabel yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
-	if ( semua_tabel_ada() ) {
+	// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
+	if ( struktur_lengkap() ) {
 		update_option( 'pikat_versi_db', VERSI );
 	}
 }
@@ -43,10 +43,16 @@ function buat_tabel(): array {
 	return dbDelta( array_values( struktur() ) );
 }
 
-function semua_tabel_ada(): bool {
+/** Kolomnya ikut dicek, karena pembaruan plugin sering hanya menambah kolom di tabel lama. */
+function struktur_lengkap(): bool {
 	global $wpdb;
-	foreach ( array_keys( struktur() ) as $nama ) {
+	foreach ( struktur() as $nama => $sql ) {
 		if ( null === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( tabel( $nama ) ) ) ) ) {
+			return false;
+		}
+		// Nama kolom huruf kecil di awal baris. PRIMARY, UNIQUE, dan KEY ditulis huruf besar.
+		preg_match_all( '/^  ([a-z_]+) /m', $sql, $kolom );
+		if ( array_diff( $kolom[1], $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', tabel( $nama ) ) ) ) ) {
 			return false;
 		}
 	}
@@ -104,6 +110,9 @@ function struktur(): array {
   diserahkan_pada datetime NOT NULL,
   diserahkan_oleh bigint(20) unsigned NOT NULL,
   tenggat datetime NOT NULL,
+  hilang_pada datetime NULL,
+  hilang_oleh bigint(20) unsigned NULL,
+  hilang_alasan text NULL,
   diterima_pada datetime NULL,
   diterima_oleh bigint(20) unsigned NULL,
   diterima_di bigint(20) unsigned NULL,
