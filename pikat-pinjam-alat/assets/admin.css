@@ -6,7 +6,11 @@
 	gap: 6px;
 }
 
-.pikat-baris {
+.form-table + .pikat-tombol {
+	margin-top: 14px;
+}
+
+.pikat .pikat-baris {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -43,6 +47,13 @@
 /* Kelas ini memakai display, yang kalau dibiarkan mengalahkan atribut hidden. */
 .pikat-kelengkapan[hidden] {
 	display: none;
+}
+
+.pikat-hasil {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+	margin-bottom: 8px;
 }
 
 .pikat-rincian th,
@@ -109,20 +120,30 @@
 		display: none;
 	}
 
-	.wp-list-table.pikat-tabel tr td,
-	.wp-list-table.pikat-tabel tr:not(.inline-edit-row):not(.no-items) td:not(.column-primary) {
+	/* Bawaan WordPress menjejerkan nama dan kolom kedua, jadi keduanya terpotong. */
+	.wp-list-table.pikat-tabel tbody tr {
+		display: block;
+	}
+
+	.wp-list-table.pikat-tabel td.column-primary {
+		display: block;
+		padding: 12px 12px 6px;
+	}
+
+	/* Selektornya sepanjang ini supaya mengalahkan aturan WordPress yang menyembunyikan kolom. */
+	.wp-list-table.pikat-tabel tr:not(.inline-edit-row):not(.no-items) td.column-primary ~ td:not(.check-column) {
 		display: block;
 		box-sizing: border-box;
 		width: auto;
 		padding: 6px 12px 6px 35%;
 	}
 
-	.wp-list-table.pikat-tabel tr td.column-primary {
-		padding: 12px 12px 6px;
-	}
-
-	.wp-list-table.pikat-tabel tr td:not(.column-primary)::before {
+	.wp-list-table.pikat-tabel tr:not(.inline-edit-row):not(.no-items) td:not(.check-column)::before {
 		left: 12px;
 		width: 30%;
+	}
+
+	.wp-list-table.pikat-tabel tr td:last-child {
+		padding-bottom: 14px;
 	}
 }

@@ -64,3 +64,13 @@ function nama( string $kode ): string {
 		'dibatalkan'   => __( 'Dibatalkan', 'pikat-pinjam-alat' ),
 	)[ $kode ];
 }
+
+function nama_kelengkapan( string $kode ): string {
+	return array(
+		'menunggu'      => __( 'Dibawa peminjam', 'pikat-pinjam-alat' ),
+		'lengkap'       => __( 'Lengkap', 'pikat-pinjam-alat' ),
+		'belum_kembali' => __( 'Belum kembali', 'pikat-pinjam-alat' ),
+		'rusak'         => __( 'Rusak', 'pikat-pinjam-alat' ),
+		'ditutup'       => __( 'Ditutup', 'pikat-pinjam-alat' ),
+	)[ $kode ];
+}

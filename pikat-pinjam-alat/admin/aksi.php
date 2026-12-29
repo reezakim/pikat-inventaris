@@ -9,7 +9,9 @@
 namespace Pikat\Admin;
 
 use Pikat\Gagal;
+use Pikat\Penerimaan;
 use Pikat\Pinjaman;
+use Pikat\Status;
 use Pikat\Teks;
 use Pikat\Tempat;
 use Pikat\Unit;
@@ -25,12 +27,18 @@ defined( 'ABSPATH' ) || exit;
  */
 function daftar_aksi(): array {
 	return array(
-		'pikat_simpan_tempat' => __NAMESPACE__ . '\\tangani_simpan_tempat',
-		'pikat_simpan_unit'   => __NAMESPACE__ . '\\tangani_simpan_unit',
-		'pikat_arsipkan'      => __NAMESPACE__ . '\\tangani_arsipkan',
-		'pikat_serahkan'      => __NAMESPACE__ . '\\tangani_serahkan',
-		'pikat_ubah_tenggat'  => __NAMESPACE__ . '\\tangani_ubah_tenggat',
-		'pikat_batalkan'      => __NAMESPACE__ . '\\tangani_batalkan',
+		'pikat_simpan_tempat'  => __NAMESPACE__ . '\\tangani_simpan_tempat',
+		'pikat_simpan_unit'    => __NAMESPACE__ . '\\tangani_simpan_unit',
+		'pikat_arsipkan'       => __NAMESPACE__ . '\\tangani_arsipkan',
+		'pikat_sudah_pulang'   => __NAMESPACE__ . '\\tangani_sudah_pulang',
+		'pikat_diperbaiki'     => __NAMESPACE__ . '\\tangani_diperbaiki',
+		'pikat_serahkan'       => __NAMESPACE__ . '\\tangani_serahkan',
+		'pikat_ubah_tenggat'   => __NAMESPACE__ . '\\tangani_ubah_tenggat',
+		'pikat_batalkan'       => __NAMESPACE__ . '\\tangani_batalkan',
+		'pikat_terima'         => __NAMESPACE__ . '\\tangani_terima',
+		'pikat_terima_susulan' => __NAMESPACE__ . '\\tangani_terima_susulan',
+		'pikat_tutup'          => __NAMESPACE__ . '\\tangani_tutup',
+		'pikat_periksa'        => __NAMESPACE__ . '\\tangani_periksa',
 	);
 }
 
@@ -244,5 +252,145 @@ function tangani_batalkan(): void {
 		alamat( 'pikat' ),
 		alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ),
 		$isian
+	);
+}
+
+function tangani_terima(): void {
+	pastikan_boleh( 'pikat_terima' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array(
+		'tempat_id' => kiriman_angka( 'tempat_id' ),
+		'catatan'   => kiriman_paragraf( 'catatan' ),
+		'hasil'     => array(),
+	);
+	foreach ( kiriman_daftar( 'hasil' ) as $barang_id => $satu ) {
+		if ( is_array( $satu ) ) {
+			$isian['hasil'][ (int) $barang_id ] = array(
+				'hasil'  => sanitize_key( $satu['hasil'] ?? '' ),
+				// Kosong berbeda dari 0: kosong berarti petugas belum menghitungnya.
+				'jumlah' => is_numeric( $satu['jumlah'] ?? '' ) ? angka( $satu['jumlah'] ) : null,
+			);
+		}
+	}
+
+	selesaikan(
+		'pikat_terima',
+		static function () use ( $id, $isian ): string {
+			Penerimaan\terima( $id, $isian['tempat_id'], $isian['hasil'], $isian['catatan'] );
+			/* translators: 1: nomor unit, 2: nama tempat. */
+			return sprintf( __( '%1$s diterima di %2$s. Unitnya belum tersedia sampai diperiksa.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor, Tempat\ambil( $isian['tempat_id'] )->nama );
+		},
+		alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) ),
+		alamat( 'pikat', array( 'tampil' => 'terima', 'id' => $id ) ),
+		$isian
+	);
+}
+
+function tangani_terima_susulan(): void {
+	pastikan_boleh( 'pikat_terima_susulan' );
+	$id      = kiriman_angka( 'id' );
+	$jumlah  = '' === kiriman_teks( 'jumlah' ) ? null : kiriman_angka( 'jumlah' );
+	$periksa = alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => kiriman_angka( 'pinjaman_id' ) ) );
+
+	selesaikan(
+		'pikat_terima_susulan',
+		static function () use ( $id, $jumlah ): string {
+			Penerimaan\terima_susulan( $id, $jumlah );
+			$barang = Penerimaan\ambil_barang( $id );
+			$sisa   = Penerimaan\sisa( $barang );
+			return $sisa
+				/* translators: 1: nama kelengkapan, 2: jumlah yang belum kembali. */
+				? sprintf( __( '%1$s dicatat menyusul. Masih kurang %2$d.', 'pikat-pinjam-alat' ), $barang->nama, $sisa )
+				/* translators: %s: nama kelengkapan. */
+				: sprintf( __( '%s sudah lengkap.', 'pikat-pinjam-alat' ), $barang->nama );
+		},
+		$periksa,
+		$periksa
+	);
+}
+
+function tangani_tutup(): void {
+	pastikan_boleh( 'pikat_tutup' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array(
+		'alasan' => kiriman_teks( 'alasan' ),
+		'ganti'  => sanitize_key( kiriman_teks( 'ganti' ) ),
+	);
+
+	selesaikan(
+		'pikat_tutup',
+		static function () use ( $id, $isian ): string {
+			Penerimaan\tutup( $id, $isian['alasan'], $isian['ganti'] );
+			$barang = Penerimaan\ambil_barang( $id );
+			return 'belum' === $isian['ganti']
+				/* translators: %s: nama kelengkapan. */
+				? sprintf( __( '%s ditutup dan daftar kelengkapan unit dikurangi.', 'pikat-pinjam-alat' ), $barang->nama )
+				/* translators: %s: nama kelengkapan. */
+				: sprintf( __( '%s ditutup dengan pengganti.', 'pikat-pinjam-alat' ), $barang->nama );
+		},
+		alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => kiriman_angka( 'pinjaman_id' ) ) ),
+		alamat( 'pikat', array( 'tampil' => 'tutup', 'id' => $id ) ),
+		$isian
+	);
+}
+
+function tangani_periksa(): void {
+	pastikan_boleh( 'pikat_periksa' );
+	$id    = kiriman_angka( 'id' );
+	$hasil = sanitize_key( kiriman_teks( 'hasil' ) );
+
+	selesaikan(
+		'pikat_periksa',
+		static function () use ( $id, $hasil ): string {
+			Penerimaan\periksa( $id, $hasil );
+			$unit = Unit\ambil( (int) Pinjaman\ambil( $id )->unit_id );
+			return match ( Status\hitung( $unit ) ) {
+				/* translators: %s: nomor unit. */
+				'rusak'        => sprintf( __( 'Pinjaman selesai. %s ditandai rusak sampai diperbaiki.', 'pikat-pinjam-alat' ), $unit->nomor ),
+				/* translators: 1: nomor unit, 2: tempat sekarang, 3: tempat asal. */
+				'salah_tempat' => sprintf( __( 'Pinjaman selesai, tapi %1$s masih di %2$s. Tekan Sudah pulang setelah unitnya tiba di %3$s.', 'pikat-pinjam-alat' ), $unit->nomor, $unit->tempat_sekarang, $unit->tempat_asal ),
+				/* translators: %s: nomor unit. */
+				default        => sprintf( __( 'Pinjaman selesai. %s tersedia lagi.', 'pikat-pinjam-alat' ), $unit->nomor ),
+			};
+		},
+		alamat( 'pikat' ),
+		alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) )
+	);
+}
+
+function tangani_sudah_pulang(): void {
+	pastikan_boleh( 'pikat_sudah_pulang' );
+	$id      = kiriman_angka( 'id' );
+	$kembali = 'pikat-unit' === kiriman_teks( 'kembali' )
+		? alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) )
+		: alamat( 'pikat' );
+
+	selesaikan(
+		'pikat_sudah_pulang',
+		static function () use ( $id ): string {
+			Unit\sudah_pulang( $id );
+			$unit = Unit\ambil( $id );
+			/* translators: 1: nomor unit, 2: nama tempat. */
+			return sprintf( __( '%1$s sudah pulang ke %2$s.', 'pikat-pinjam-alat' ), $unit->nomor, $unit->tempat_asal );
+		},
+		$kembali,
+		$kembali
+	);
+}
+
+function tangani_diperbaiki(): void {
+	pastikan_boleh( 'pikat_diperbaiki' );
+	$id   = kiriman_angka( 'id' );
+	$unit = alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_diperbaiki',
+		static function () use ( $id ): string {
+			Unit\tandai_diperbaiki( $id );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( '%s ditandai sudah diperbaiki.', 'pikat-pinjam-alat' ), Unit\ambil( $id )->nomor );
+		},
+		$unit,
+		$unit
 	);
 }

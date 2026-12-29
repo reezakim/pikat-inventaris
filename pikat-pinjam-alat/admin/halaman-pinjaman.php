@@ -7,6 +7,7 @@ namespace Pikat\Admin;
 
 use Pikat\Pinjaman;
 use Pikat\Status;
+use Pikat\Tempat;
 use Pikat\Unit;
 use Pikat\Waktu;
 
@@ -19,6 +20,15 @@ function halaman_pinjaman(): void {
 			break;
 		case 'detail':
 			tampilkan_detail_pinjaman( angka_alamat( 'id' ) );
+			break;
+		case 'terima':
+			tampilkan_form_terima( angka_alamat( 'id' ) );
+			break;
+		case 'periksa':
+			tampilkan_periksa( angka_alamat( 'id' ) );
+			break;
+		case 'tutup':
+			tampilkan_form_tutup( angka_alamat( 'id' ) );
 			break;
 		default:
 			tampilkan_daftar_pinjaman();
@@ -99,11 +109,29 @@ function tampilkan_daftar_pinjaman(): void {
 }
 
 function tombol_aksi( object $unit ): void {
-	if ( null !== $unit->pinjaman_id ) {
-		tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $unit->pinjaman_id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
-	} else {
+	if ( null === $unit->pinjaman_id ) {
+		form_sudah_pulang( $unit, 'pikat' );
 		tombol( alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $unit->id ) ), __( 'Lihat unit', 'pikat-pinjam-alat' ) );
+		return;
 	}
+	tombol_lanjut( (int) $unit->pinjaman_id, $unit->status_pinjaman );
+	tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $unit->pinjaman_id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
+}
+
+/** Langkah berikutnya menurut status pinjaman. Yang sudah selesai tidak punya langkah lagi. */
+function tombol_lanjut( int $id, string $status ): void {
+	if ( 'dipinjam' === $status ) {
+		tombol( alamat( 'pikat', array( 'tampil' => 'terima', 'id' => $id ) ), __( 'Terima', 'pikat-pinjam-alat' ), true );
+	} elseif ( 'diterima' === $status ) {
+		tombol( alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) ), __( 'Periksa', 'pikat-pinjam-alat' ), true );
+	}
+}
+
+/** @param string $kembali Halaman yang dibuka setelahnya: pikat atau pikat-unit. */
+function form_sudah_pulang( object $unit, string $kembali ): void {
+	buka_form( 'pikat_sudah_pulang', array( 'id' => $unit->id, 'kembali' => $kembali ) );
+	printf( '<button type="submit" class="button button-primary">%s</button>', esc_html__( 'Sudah pulang', 'pikat-pinjam-alat' ) );
+	tutup_form();
 }
 
 function tampilkan_form_serahkan(): void {
@@ -231,9 +259,20 @@ function tampilkan_detail_pinjaman( int $id ): void {
 			baris_rincian( __( 'Keperluan', 'pikat-pinjam-alat' ), $pinjaman->keperluan );
 			baris_rincian( __( 'Diserahkan', 'pikat-pinjam-alat' ), oleh( $pinjaman->diserahkan_pada, $pinjaman->diserahkan_oleh ) );
 			baris_rincian( __( 'Tenggat', 'pikat-pinjam-alat' ), Waktu\tampil( $pinjaman->tenggat ) );
+			if ( $pinjaman->diterima_pada ) {
+				baris_rincian( __( 'Diterima', 'pikat-pinjam-alat' ), oleh( $pinjaman->diterima_pada, $pinjaman->diterima_oleh ) );
+				baris_rincian( __( 'Diterima di', 'pikat-pinjam-alat' ), Tempat\ambil( (int) $pinjaman->diterima_di )->nama ?? null );
+				// Dinilai dari waktu diterima, bukan waktu diperiksa (A-17).
+				baris_rincian( __( 'Ketepatan', 'pikat-pinjam-alat' ), Status\terlambat( $pinjaman->tenggat, $pinjaman->diterima_pada ) ? __( 'Terlambat', 'pikat-pinjam-alat' ) : __( 'Tepat waktu', 'pikat-pinjam-alat' ) );
+			}
+			if ( $pinjaman->diperiksa_pada ) {
+				baris_rincian( __( 'Diperiksa', 'pikat-pinjam-alat' ), oleh( $pinjaman->diperiksa_pada, $pinjaman->diperiksa_oleh ) );
+				baris_rincian( __( 'Hasil periksa', 'pikat-pinjam-alat' ), 'layak' === $pinjaman->hasil_periksa ? __( 'Layak', 'pikat-pinjam-alat' ) : __( 'Rusak', 'pikat-pinjam-alat' ) );
+			}
 			baris_rincian( 'dibatalkan' === $pinjaman->status ? __( 'Alasan batal', 'pikat-pinjam-alat' ) : __( 'Catatan', 'pikat-pinjam-alat' ), $pinjaman->catatan );
 			?>
 		</table>
+		<div class="pikat-tombol"><?php tombol_lanjut( $id, $pinjaman->status ); ?></div>
 
 		<h2><?php esc_html_e( 'Kelengkapan yang dibawa', 'pikat-pinjam-alat' ); ?></h2>
 		<?php if ( ! $barang ) : ?>
@@ -241,7 +280,16 @@ function tampilkan_detail_pinjaman( int $id ): void {
 		<?php else : ?>
 		<ul class="ul-disc">
 			<?php foreach ( $barang as $satu ) : ?>
-			<li><?php echo esc_html( sprintf( '%s (%d)', $satu->nama, $satu->jumlah_diserahkan ) ); ?></li>
+			<li>
+				<?php
+				// Pinjaman yang dibatalkan tidak pernah diterima, jadi keadaan barangnya tidak berarti.
+				$keadaan = 'dibatalkan' === $pinjaman->status ? '' : ': ' . keadaan_barang( $satu );
+				echo esc_html( sprintf( '%s (%d)%s', $satu->nama, $satu->jumlah_diserahkan, $keadaan ) );
+				if ( $satu->catatan ) {
+					echo '<br><span class="description">' . nl2br( esc_html( $satu->catatan ) ) . '</span>';
+				}
+				?>
+			</li>
 			<?php endforeach; ?>
 		</ul>
 		<?php endif; ?>
