@@ -9,11 +9,13 @@
 namespace Pikat\Admin;
 
 use Pikat\Gagal;
+use Pikat\Peminjam;
 use Pikat\Penerimaan;
 use Pikat\Pinjaman;
 use Pikat\Status;
 use Pikat\Teks;
 use Pikat\Tempat;
+use Pikat\TindakLanjut;
 use Pikat\Unit;
 use Pikat\Waktu;
 
@@ -27,19 +29,23 @@ defined( 'ABSPATH' ) || exit;
  */
 function daftar_aksi(): array {
 	return array(
-		'pikat_simpan_tempat'   => __NAMESPACE__ . '\\tangani_simpan_tempat',
-		'pikat_simpan_unit'     => __NAMESPACE__ . '\\tangani_simpan_unit',
-		'pikat_arsipkan'        => __NAMESPACE__ . '\\tangani_arsipkan',
-		'pikat_sudah_pulang'    => __NAMESPACE__ . '\\tangani_sudah_pulang',
-		'pikat_diperbaiki'      => __NAMESPACE__ . '\\tangani_diperbaiki',
-		'pikat_serahkan'        => __NAMESPACE__ . '\\tangani_serahkan',
-		'pikat_ubah_tenggat'    => __NAMESPACE__ . '\\tangani_ubah_tenggat',
-		'pikat_nyatakan_hilang' => __NAMESPACE__ . '\\tangani_nyatakan_hilang',
-		'pikat_batalkan'        => __NAMESPACE__ . '\\tangani_batalkan',
-		'pikat_terima'          => __NAMESPACE__ . '\\tangani_terima',
-		'pikat_terima_susulan'  => __NAMESPACE__ . '\\tangani_terima_susulan',
-		'pikat_tutup'           => __NAMESPACE__ . '\\tangani_tutup',
-		'pikat_periksa'         => __NAMESPACE__ . '\\tangani_periksa',
+		'pikat_simpan_tempat'      => __NAMESPACE__ . '\\tangani_simpan_tempat',
+		'pikat_simpan_unit'        => __NAMESPACE__ . '\\tangani_simpan_unit',
+		'pikat_arsipkan'           => __NAMESPACE__ . '\\tangani_arsipkan',
+		'pikat_sudah_pulang'       => __NAMESPACE__ . '\\tangani_sudah_pulang',
+		'pikat_diperbaiki'         => __NAMESPACE__ . '\\tangani_diperbaiki',
+		'pikat_simpan_peminjam'    => __NAMESPACE__ . '\\tangani_simpan_peminjam',
+		'pikat_arsipkan_peminjam'  => __NAMESPACE__ . '\\tangani_arsipkan_peminjam',
+		'pikat_serahkan'           => __NAMESPACE__ . '\\tangani_serahkan',
+		'pikat_hubungkan_peminjam' => __NAMESPACE__ . '\\tangani_hubungkan_peminjam',
+		'pikat_tindak_lanjut'      => __NAMESPACE__ . '\\tangani_tindak_lanjut',
+		'pikat_ubah_tenggat'       => __NAMESPACE__ . '\\tangani_ubah_tenggat',
+		'pikat_nyatakan_hilang'    => __NAMESPACE__ . '\\tangani_nyatakan_hilang',
+		'pikat_batalkan'           => __NAMESPACE__ . '\\tangani_batalkan',
+		'pikat_terima'             => __NAMESPACE__ . '\\tangani_terima',
+		'pikat_terima_susulan'     => __NAMESPACE__ . '\\tangani_terima_susulan',
+		'pikat_tutup'              => __NAMESPACE__ . '\\tangani_tutup',
+		'pikat_periksa'            => __NAMESPACE__ . '\\tangani_periksa',
 	);
 }
 
@@ -106,6 +112,25 @@ function kiriman_angka( string $kunci ): int {
 function kiriman_daftar( string $kunci ): array {
 	$nilai = wp_unslash( $_POST[ $kunci ] ?? array() );
 	return is_array( $nilai ) ? $nilai : array();
+}
+
+function kiriman_peminjam(): array {
+	$kiriman = kiriman_daftar( 'peminjam' );
+	$hasil   = array();
+	foreach ( array( 'nama', 'identitas', 'kelompok', 'whatsapp', 'email' ) as $kunci ) {
+		$hasil[ $kunci ] = Teks\bersihkan( $kiriman[ $kunci ] ?? '' );
+	}
+	$hasil['catatan'] = Teks\bersihkan_paragraf( $kiriman['catatan'] ?? '' );
+	return $hasil;
+}
+
+/**
+ * Jawaban petugas atas peringatan nama kembar: 'baru', atau ID orang yang dipakai.
+ * Kosong kalau namanya sudah diganti sejak peringatan itu muncul, karena jawabannya
+ * untuk orang yang berbeda.
+ */
+function jawaban_nama_kembar( string $nama ): string {
+	return kiriman_teks( 'nama_dikonfirmasi' ) === $nama ? kiriman_teks( 'nama_sama' ) : '';
 }
 
 // phpcs:enable
@@ -196,13 +221,17 @@ function tangani_serahkan(): void {
 	pastikan_boleh( 'pikat_serahkan' );
 
 	$unit_id = kiriman_angka( 'unit_id' );
+	$orang   = kiriman_peminjam();
+	$jawaban = jawaban_nama_kembar( $orang['nama'] );
+	$pakai   = angka( $jawaban );
 	$isian   = array(
-		'unit_id'            => $unit_id,
-		'peminjam_nama'      => kiriman_teks( 'peminjam_nama' ),
-		'peminjam_identitas' => kiriman_teks( 'peminjam_identitas' ),
-		'keperluan'          => kiriman_teks( 'keperluan' ),
-		'tenggat'            => kiriman_teks( 'tenggat' ),
-		'kelengkapan'        => array(),
+		'unit_id'           => $unit_id,
+		'peminjam_id'       => $pakai ? $pakai : kiriman_angka( 'peminjam_id' ),
+		'peminjam'          => $pakai ? array() : $orang,
+		'nama_dikonfirmasi' => 'baru' === $jawaban ? $orang['nama'] : '',
+		'keperluan'         => kiriman_teks( 'keperluan' ),
+		'tenggat'           => kiriman_teks( 'tenggat' ),
+		'kelengkapan'       => array(),
 	);
 	$dibawa  = kiriman_daftar( 'kelengkapan' )[ $unit_id ] ?? array();
 	foreach ( is_array( $dibawa ) ? $dibawa : array() as $id => $jumlah ) {
@@ -221,6 +250,87 @@ function tangani_serahkan(): void {
 		},
 		alamat( 'pikat' ),
 		alamat( 'pikat', array( 'tampil' => 'serahkan' ) ),
+		$isian
+	);
+}
+
+function tangani_simpan_peminjam(): void {
+	pastikan_boleh( 'pikat_simpan_peminjam' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'peminjam' => kiriman_peminjam() );
+	$nama  = $isian['peminjam']['nama'];
+	$pasti = 'baru' === jawaban_nama_kembar( $nama ) ? $nama : '';
+
+	selesaikan(
+		'pikat_simpan_peminjam',
+		static function () use ( $id, $isian, $nama, $pasti ): string {
+			if ( $id ) {
+				Peminjam\ubah( $id, $isian['peminjam'], $pasti );
+			} else {
+				Peminjam\tambah( $isian['peminjam'], $pasti );
+			}
+			/* translators: %s: nama peminjam. */
+			return sprintf( __( 'Data %s disimpan.', 'pikat-pinjam-alat' ), $nama );
+		},
+		alamat( 'pikat-peminjam', $id ? array( 'tampil' => 'lihat', 'id' => $id ) : array() ),
+		alamat( 'pikat-peminjam', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah' ) ),
+		$isian
+	);
+}
+
+function tangani_arsipkan_peminjam(): void {
+	pastikan_boleh( 'pikat_arsipkan_peminjam' );
+	$id = kiriman_angka( 'id' );
+
+	selesaikan(
+		'pikat_arsipkan_peminjam',
+		static function () use ( $id ): string {
+			Peminjam\arsipkan( $id );
+			/* translators: %s: nama peminjam. */
+			return sprintf( __( '%s diarsipkan. Riwayatnya tetap bisa dilihat di Arsip.', 'pikat-pinjam-alat' ), Peminjam\ambil( $id )->nama );
+		},
+		alamat( 'pikat-peminjam' ),
+		alamat( 'pikat-peminjam', array( 'tampil' => 'lihat', 'id' => $id ) )
+	);
+}
+
+function tangani_hubungkan_peminjam(): void {
+	pastikan_boleh( 'pikat_hubungkan_peminjam' );
+	$id          = kiriman_angka( 'id' );
+	$peminjam_id = kiriman_angka( 'peminjam_id' );
+	$detail      = alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_hubungkan_peminjam',
+		static function () use ( $id, $peminjam_id ): string {
+			Pinjaman\hubungkan( $id, $peminjam_id );
+			/* translators: %s: nama peminjam. */
+			return sprintf( __( 'Pinjaman ini terhubung ke data %s.', 'pikat-pinjam-alat' ), Peminjam\ambil( $peminjam_id )->nama );
+		},
+		$detail,
+		$detail
+	);
+}
+
+function tangani_tindak_lanjut(): void {
+	pastikan_boleh( 'pikat_tindak_lanjut' );
+	$id      = kiriman_angka( 'id' );
+	$isian   = array(
+		'cara'  => sanitize_key( kiriman_teks( 'cara' ) ),
+		'hasil' => kiriman_paragraf( 'hasil' ),
+		'janji' => kiriman_teks( 'janji' ),
+	);
+	$halaman = alamat( 'pikat', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) );
+
+	selesaikan(
+		'pikat_tindak_lanjut',
+		static function () use ( $id, $isian ): string {
+			TindakLanjut\tambah( $id, $isian['cara'], $isian['hasil'], $isian['janji'] );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( 'Tindak lanjut %s dicatat.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor );
+		},
+		$halaman,
+		$halaman,
 		$isian
 	);
 }

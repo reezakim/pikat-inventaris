@@ -10,7 +10,7 @@ use Pikat\Gagal;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '3';
+const VERSI = '4';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -25,14 +25,34 @@ function tabel( string $nama ): string {
  * setiap plugin dimuat.
  */
 function perbarui_struktur(): void {
+	global $wpdb;
 	if ( VERSI === get_option( 'pikat_versi_db' ) ) {
 		return;
 	}
-	buat_tabel();
-	// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
-	if ( struktur_lengkap() ) {
-		update_option( 'pikat_versi_db', VERSI );
+	// Tepat setelah plugin diperbarui, dua orang bisa membuka situs bersamaan. Cukup satu yang mengerjakan.
+	if ( '1' !== $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', nama_kunci_pembaruan() ) ) ) {
+		return;
 	}
+	try {
+		// Dibaca ulang dari database, karena bisa saja baru selesai dikerjakan orang lain.
+		wp_cache_delete( 'alloptions', 'options' );
+		if ( VERSI === get_option( 'pikat_versi_db' ) ) {
+			return;
+		}
+		buat_tabel();
+		// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
+		if ( struktur_lengkap() ) {
+			update_option( 'pikat_versi_db', VERSI );
+		}
+	} finally {
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', nama_kunci_pembaruan() ) );
+	}
+}
+
+/** GET_LOCK() berlaku untuk seluruh server database, jadi namanya harus khas untuk situs ini. */
+function nama_kunci_pembaruan(): string {
+	global $wpdb;
+	return 'pikat_' . md5( DB_NAME . $wpdb->prefix );
 }
 
 /**
@@ -103,6 +123,7 @@ function struktur(): array {
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   unit_id bigint(20) unsigned NOT NULL,
   kunci_unit_id bigint(20) unsigned NULL,
+  peminjam_id bigint(20) unsigned NULL,
   peminjam_nama varchar(191) NOT NULL,
   peminjam_identitas varchar(100) NULL,
   keperluan varchar(255) NULL,
@@ -123,6 +144,7 @@ function struktur(): array {
   PRIMARY KEY  (id),
   UNIQUE KEY kunci_unit_id (kunci_unit_id),
   KEY unit_id (unit_id),
+  KEY peminjam_id (peminjam_id),
   KEY status_tenggat (status,tenggat)
 ) ENGINE=InnoDB {$c};",
 		'kelengkapan_pinjaman' => "CREATE TABLE {$p}kelengkapan_pinjaman (
@@ -137,6 +159,34 @@ function struktur(): array {
   diselesaikan_oleh bigint(20) unsigned NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY pinjaman_nama (pinjaman_id,nama)
+) ENGINE=InnoDB {$c};",
+		'peminjam'             => "CREATE TABLE {$p}peminjam (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NULL,
+  nama varchar(191) NOT NULL,
+  identitas varchar(100) NULL,
+  kelompok varchar(100) NULL,
+  golongan varchar(20) NOT NULL DEFAULT 'anggota',
+  whatsapp varchar(20) NULL,
+  email varchar(191) NULL,
+  catatan text NULL,
+  dibuat_pada datetime NOT NULL,
+  diarsipkan_pada datetime NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY user_id (user_id),
+  UNIQUE KEY identitas (identitas),
+  KEY nama (nama)
+) ENGINE=InnoDB {$c};",
+		'tindak_lanjut'        => "CREATE TABLE {$p}tindak_lanjut (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  pinjaman_id bigint(20) unsigned NOT NULL,
+  cara varchar(20) NOT NULL,
+  hasil text NOT NULL,
+  janji_kembali datetime NULL,
+  dibuat_pada datetime NOT NULL,
+  dibuat_oleh bigint(20) unsigned NOT NULL,
+  PRIMARY KEY  (id),
+  KEY pinjaman_id (pinjaman_id)
 ) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

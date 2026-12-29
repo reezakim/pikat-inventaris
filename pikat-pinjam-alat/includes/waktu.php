@@ -56,8 +56,45 @@ function tampil_kalimat( string $utc ): string {
 	return lcfirst( tampil( $utc ) );
 }
 
+/** Lengkap dengan harinya, misalnya "Senin, 4 Januari 2027 15.00", karena dibaca orang di hari lain. */
+function tampil_lengkap( string $utc ): string {
+	$waktu = lokal( $utc );
+	return sprintf( '%s, %s %s %s', nama_hari( (int) $waktu->format( 'N' ) ), $waktu->format( 'j' ), nama_bulan( (int) $waktu->format( 'n' ) ), $waktu->format( 'Y H.i' ) );
+}
+
+/** Lama kasar dengan satu satuan terbesar, misalnya "3 jam". */
+function lama( int $detik ): string {
+	if ( $detik >= DAY_IN_SECONDS ) {
+		/* translators: %d: jumlah hari. */
+		return sprintf( __( '%d hari', 'pikat-pinjam-alat' ), intdiv( $detik, DAY_IN_SECONDS ) );
+	}
+	if ( $detik >= HOUR_IN_SECONDS ) {
+		/* translators: %d: jumlah jam. */
+		return sprintf( __( '%d jam', 'pikat-pinjam-alat' ), intdiv( $detik, HOUR_IN_SECONDS ) );
+	}
+	/* translators: %d: jumlah menit. */
+	return sprintf( __( '%d menit', 'pikat-pinjam-alat' ), max( 1, intdiv( $detik, MINUTE_IN_SECONDS ) ) );
+}
+
+/** Lama sejak satu waktu yang sudah lewat. */
+function lama_sejak( string $utc ): string {
+	return lama( lokal( sekarang() )->getTimestamp() - lokal( $utc )->getTimestamp() );
+}
+
 function lokal( string $utc ): \DateTimeImmutable {
 	return ( new \DateTimeImmutable( $utc, new \DateTimeZone( 'UTC' ) ) )->setTimezone( wp_timezone() );
+}
+
+function nama_hari( int $hari ): string {
+	return array(
+		1 => __( 'Senin', 'pikat-pinjam-alat' ),
+		2 => __( 'Selasa', 'pikat-pinjam-alat' ),
+		3 => __( 'Rabu', 'pikat-pinjam-alat' ),
+		4 => __( 'Kamis', 'pikat-pinjam-alat' ),
+		5 => __( 'Jumat', 'pikat-pinjam-alat' ),
+		6 => __( 'Sabtu', 'pikat-pinjam-alat' ),
+		7 => __( 'Minggu', 'pikat-pinjam-alat' ),
+	)[ $hari ];
 }
 
 /** Tidak memakai wp_date(), karena nama bulannya ikut bahasa situs, bukan bahasa plugin. */

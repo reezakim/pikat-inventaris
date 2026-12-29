@@ -26,6 +26,7 @@ function daftarkan_menu(): void {
 	);
 	// Slug yang sama dengan induknya, supaya menu pertama tertulis Pinjaman.
 	add_submenu_page( 'pikat', __( 'Pinjaman', 'pikat-pinjam-alat' ), __( 'Pinjaman', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat', __NAMESPACE__ . '\\halaman_pinjaman' );
+	add_submenu_page( 'pikat', __( 'Peminjam', 'pikat-pinjam-alat' ), __( 'Peminjam', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat-peminjam', __NAMESPACE__ . '\\halaman_peminjam' );
 	add_submenu_page( 'pikat', __( 'Unit', 'pikat-pinjam-alat' ), __( 'Unit', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat-unit', __NAMESPACE__ . '\\halaman_unit' );
 	add_submenu_page( 'pikat', __( 'Tempat', 'pikat-pinjam-alat' ), __( 'Tempat', 'pikat-pinjam-alat' ), 'pikat_kelola', 'pikat-tempat', __NAMESPACE__ . '\\tampilkan_halaman_tempat' );
 }

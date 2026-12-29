@@ -29,12 +29,13 @@ const RONDE   = 5;
 function jadi_petugas( float $mulai ): void {
 	for ( $unit_id = 1; $unit_id <= RONDE; $unit_id++ ) {
 		$isian = array(
-			'unit_id'            => $unit_id,
-			'peminjam_nama'      => 'Peminjam Contoh',
-			'peminjam_identitas' => '',
-			'keperluan'          => '',
-			'tenggat'            => ( new \DateTimeImmutable( '+1 day', wp_timezone() ) )->format( 'Y-m-d\TH:i' ),
-			'kelengkapan'        => array_map( 'intval', array_column( Unit\kelengkapan( $unit_id ), 'jumlah', 'id' ) ),
+			'unit_id'           => $unit_id,
+			'peminjam_id'       => 0,
+			'peminjam'          => array( 'nama' => 'Peminjam Contoh' ),
+			'nama_dikonfirmasi' => 'Peminjam Contoh',
+			'keperluan'         => '',
+			'tenggat'           => ( new \DateTimeImmutable( '+1 day', wp_timezone() ) )->format( 'Y-m-d\TH:i' ),
+			'kelengkapan'       => array_map( 'intval', array_column( Unit\kelengkapan( $unit_id ), 'jumlah', 'id' ) ),
 		);
 		while ( microtime( true ) < $mulai + $unit_id * 0.4 ) {
 			usleep( 200 );
@@ -100,8 +101,8 @@ function pimpin(): void {
 	$kalah    = count( array_filter( $jawaban, static fn( $j ) => str_contains( $j, 'baru saja dipinjam orang lain' ) ) );
 	\WP_CLI::log( sprintf( '%d petugas, %d unit: %d berhasil, %d ditolak dengan pesan yang jelas', PETUGAS, RONDE, $berhasil, $kalah ) );
 
-	$nyata   = array( $berhasil, $kalah, jumlah( 'pinjaman' ), jumlah( 'kelengkapan_pinjaman' ) );
-	$harapan = array( RONDE, RONDE * ( PETUGAS - 1 ), RONDE, RONDE );
+	$nyata   = array( $berhasil, $kalah, jumlah( 'pinjaman' ), jumlah( 'kelengkapan_pinjaman' ), jumlah( 'peminjam' ) );
+	$harapan = array( RONDE, RONDE * ( PETUGAS - 1 ), RONDE, RONDE, RONDE );
 	if ( $harapan !== $nyata ) {
 		\WP_CLI::log( implode( "\n", array_unique( $jawaban ) ) );
 		\WP_CLI::error( 'Harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );

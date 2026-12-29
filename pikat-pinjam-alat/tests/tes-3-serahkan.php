@@ -32,15 +32,37 @@ function unit_baru( string $nomor = 'Router 03' ): int {
 	return Unit\tambah( isian_unit( array( 'nomor' => $nomor ) ) );
 }
 
-function isian_serahkan( int $unit_id, array $ganti = array() ): array {
+function isian_peminjam( array $ganti = array() ): array {
 	return array_merge(
 		array(
-			'unit_id'            => $unit_id,
-			'peminjam_nama'      => 'Peminjam Contoh',
-			'peminjam_identitas' => '',
-			'keperluan'          => '',
-			'tenggat'            => jam_form( '+3 hours' ),
-			'kelengkapan'        => array_map( 'intval', array_column( Unit\kelengkapan( $unit_id ), 'jumlah', 'id' ) ),
+			'nama'      => 'Peminjam Contoh',
+			'identitas' => '',
+			'kelompok'  => '',
+			'whatsapp'  => '',
+			'email'     => '',
+			'catatan'   => '',
+		),
+		$ganti
+	);
+}
+
+/** @param array $ganti Boleh memakai peminjam_nama dan peminjam_identitas untuk peminjam baru. */
+function isian_serahkan( int $unit_id, array $ganti = array() ): array {
+	$orang = isian_peminjam( array(
+		'nama'      => $ganti['peminjam_nama'] ?? ( isset( $ganti['peminjam_id'] ) ? '' : 'Peminjam Contoh' ),
+		'identitas' => $ganti['peminjam_identitas'] ?? '',
+	) );
+	unset( $ganti['peminjam_nama'], $ganti['peminjam_identitas'] );
+	return array_merge(
+		array(
+			'unit_id'           => $unit_id,
+			'peminjam_id'       => 0,
+			'peminjam'          => $orang,
+			// Banyak tes memakai nama yang sama untuk orang yang berbeda.
+			'nama_dikonfirmasi' => $orang['nama'],
+			'keperluan'         => '',
+			'tenggat'           => jam_form( '+3 hours' ),
+			'kelengkapan'       => array_map( 'intval', array_column( Unit\kelengkapan( $unit_id ), 'jumlah', 'id' ) ),
 		),
 		$ganti
 	);

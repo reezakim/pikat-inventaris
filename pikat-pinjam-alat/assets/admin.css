@@ -49,6 +49,63 @@
 	display: none;
 }
 
+/* wp-admin memberi display pada tombol dan baris form, yang mengalahkan atribut hidden. */
+.pikat form [hidden] {
+	display: none;
+}
+
+.pikat #pikat-saring-peminjam:not([hidden]) {
+	display: block;
+	margin-bottom: 6px;
+}
+
+.pikat #pikat-peminjam_id {
+	max-width: 100%;
+}
+
+#pikat-tanggungan:empty {
+	display: none;
+}
+
+#pikat-tanggungan {
+	max-width: 40em;
+	padding: 6px 10px;
+	border-left: 4px solid #996800;
+	background: #fcf9e8;
+	color: #1d2327;
+}
+
+.pikat-isian {
+	margin-bottom: 14px;
+}
+
+.pikat-isian > label {
+	display: block;
+	margin-bottom: 4px;
+}
+
+.pikat-kembar {
+	max-width: 40em;
+	margin-top: 8px;
+	padding: 8px 12px;
+	border-left: 4px solid #996800;
+	background: #fcf9e8;
+	color: #1d2327;
+}
+
+.pikat-kembar legend {
+	float: left;
+	width: 100%;
+	font-weight: 600;
+}
+
+.pikat-kembar label,
+.pikat-kembar a {
+	display: block;
+	clear: both;
+	padding: 4px 0;
+}
+
 .pikat-hasil {
 	display: flex;
 	flex-wrap: wrap;

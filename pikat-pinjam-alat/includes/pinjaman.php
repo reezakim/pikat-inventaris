@@ -7,6 +7,7 @@ namespace Pikat\Pinjaman;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Peminjam;
 use Pikat\Status;
 use Pikat\Teks;
 use Pikat\Unit;
@@ -43,21 +44,24 @@ function riwayat( int $unit_id ): array {
 }
 
 /**
- * @param array $isian unit_id, peminjam_nama, peminjam_identitas, keperluan,
- *                     tenggat (isian datetime-local), kelengkapan (ID => jumlah dibawa).
+ * @param array $isian unit_id, keperluan, tenggat (isian datetime-local),
+ *                     kelengkapan (ID => jumlah dibawa), dan orangnya: peminjam_id,
+ *                     atau peminjam (lihat Peminjam\tambah()) dengan nama_dikonfirmasi.
  * @return int ID pinjaman.
  */
 function serahkan( array $isian ): int {
 	$unit_id = (int) $isian['unit_id'];
+	$lama_id = (int) $isian['peminjam_id'];
+	$baru    = peminjam_dari_isian( $lama_id, $isian['peminjam'], $isian['nama_dikonfirmasi'] );
 	$data    = array(
-		'peminjam_nama'      => Teks\wajib( $isian['peminjam_nama'], __( 'Nama peminjam', 'pikat-pinjam-alat' ), 191 ),
-		'peminjam_identitas' => Teks\opsional( $isian['peminjam_identitas'], __( 'Identitas', 'pikat-pinjam-alat' ), 100 ),
-		'keperluan'          => Teks\opsional( $isian['keperluan'], __( 'Keperluan', 'pikat-pinjam-alat' ), 255 ),
-		'tenggat'            => tenggat_sah( $isian['tenggat'] ),
+		'keperluan' => Teks\opsional( $isian['keperluan'], __( 'Keperluan', 'pikat-pinjam-alat' ), 255 ),
+		'tenggat'   => tenggat_sah( $isian['tenggat'] ),
 	);
 
 	return Database\transaksi(
-		static function () use ( $unit_id, $data, $isian ): int {
+		static function () use ( $unit_id, $lama_id, $baru, $data, $isian ): int {
+			// Peminjam selalu lebih dulu dari unit, supaya dua petugas tidak saling menunggu tanpa akhir.
+			$orang = $baru ? Peminjam\simpan_baru( $baru ) : Peminjam\kunci_aktif( $lama_id );
 			// Dikunci dulu baru dicek. Petugas kedua menunggu, lalu melihat unitnya sudah dipinjam.
 			Unit\kunci( $unit_id );
 			$unit = Unit\ambil( $unit_id );
@@ -67,12 +71,16 @@ function serahkan( array $isian ): int {
 			$id = Database\sisip(
 				'pinjaman',
 				$data + array(
-					'unit_id'         => $unit_id,
+					'unit_id'            => $unit_id,
 					// Kunci unik: selama terisi, database menolak pinjaman kedua untuk unit ini (A-10).
-					'kunci_unit_id'   => $unit_id,
-					'status'          => 'dipinjam',
-					'diserahkan_pada' => Waktu\sekarang(),
-					'diserahkan_oleh' => get_current_user_id(),
+					'kunci_unit_id'      => $unit_id,
+					'peminjam_id'        => $orang->id,
+					// Disalin, supaya riwayat tidak berubah saat data orangnya diubah (O-4).
+					'peminjam_nama'      => $orang->nama,
+					'peminjam_identitas' => $orang->identitas,
+					'status'             => 'dipinjam',
+					'diserahkan_pada'    => Waktu\sekarang(),
+					'diserahkan_oleh'    => get_current_user_id(),
 				),
 				pesan_keduluan( $unit->nomor )
 			);
@@ -82,6 +90,43 @@ function serahkan( array $isian ): int {
 			}
 			Database\catat( 'serahkan', 'pinjaman', $id, array( 'unit_id' => $unit_id ) );
 			return $id;
+		}
+	);
+}
+
+/**
+ * @return array|null Data peminjam baru yang siap disimpan, atau null kalau memilih yang sudah ada.
+ */
+function peminjam_dari_isian( int $lama_id, array $isian, string $nama_dikonfirmasi ): ?array {
+	$ada_nama = '' !== trim( $isian['nama'] ?? '' );
+	if ( $lama_id && $ada_nama ) {
+		throw new Gagal( __( 'Peminjamnya terisi dua kali. Pilih yang sudah ada atau isi peminjam baru, salah satu saja.', 'pikat-pinjam-alat' ) );
+	}
+	if ( $lama_id ) {
+		return null;
+	}
+	if ( ! $ada_nama ) {
+		throw new Gagal( __( 'Nama peminjam wajib diisi. Pilih orangnya, atau isi peminjam baru.', 'pikat-pinjam-alat' ) );
+	}
+	$data = Peminjam\periksa_isian( $isian );
+	Peminjam\pastikan_bukan_kembar( $data['nama'], $nama_dikonfirmasi );
+	return $data;
+}
+
+/**
+ * Untuk pinjaman dari sebelum ada data peminjam. Orangnya dipilih petugas, tidak
+ * ditebak dari nama, dan nama yang tersalin tidak ikut berubah (O-5).
+ */
+function hubungkan( int $id, int $peminjam_id ): void {
+	Database\transaksi(
+		static function () use ( $id, $peminjam_id ): void {
+			Peminjam\kunci_aktif( $peminjam_id );
+			$pinjaman = Database\kunci_baris( 'pinjaman', $id, __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
+			if ( null !== $pinjaman->peminjam_id ) {
+				throw new Gagal( __( 'Pinjaman ini sudah terhubung ke data peminjam.', 'pikat-pinjam-alat' ) );
+			}
+			Database\perbarui( 'pinjaman', array( 'peminjam_id' => $peminjam_id ), array( 'id' => $id ) );
+			Database\catat( 'hubungkan_peminjam', 'pinjaman', $id, array( 'peminjam_id' => $peminjam_id ) );
 		}
 	);
 }

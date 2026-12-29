@@ -19,14 +19,16 @@ const JUMLAH_MAKSIMAL = 9999;
  * jadi satu unit tidak mungkin muncul dua kali.
  */
 const PILIH = 'SELECT u.*, asal.nama AS tempat_asal, sekarang.nama AS tempat_sekarang,
-		p.id AS pinjaman_id, p.status AS status_pinjaman, p.peminjam_nama, p.tenggat, p.diterima_pada
+		p.id AS pinjaman_id, p.status AS status_pinjaman, p.peminjam_nama, p.tenggat, p.diterima_pada,
+		orang.kelompok AS peminjam_kelompok
 	FROM %i u
 	LEFT JOIN %i asal ON asal.id = u.tempat_asal_id
 	LEFT JOIN %i sekarang ON sekarang.id = u.tempat_sekarang_id
-	LEFT JOIN %i p ON p.kunci_unit_id = u.id ';
+	LEFT JOIN %i p ON p.kunci_unit_id = u.id
+	LEFT JOIN %i orang ON orang.id = p.peminjam_id ';
 
 function tabel_pilih(): array {
-	return array_map( 'Pikat\\Database\\tabel', array( 'unit', 'tempat', 'tempat', 'pinjaman' ) );
+	return array_map( 'Pikat\\Database\\tabel', array( 'unit', 'tempat', 'tempat', 'pinjaman', 'peminjam' ) );
 }
 
 function ambil( int $id ): ?object {
