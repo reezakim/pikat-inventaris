@@ -1,6 +1,6 @@
 <?php
 /**
- * Halaman PIKAT > Peminjam.
+ * Halaman Peminjam.
  */
 
 namespace Pikat\Admin;
@@ -36,70 +36,51 @@ function tampilkan_daftar_peminjam(): void {
 	$daftar     = Peminjam\daftar( $arsip, $cari );
 	$tanggungan = Peminjam\semua_tanggungan();
 	?>
-	<div class="wrap pikat">
-		<h1 class="wp-heading-inline"><?php esc_html_e( 'Peminjam', 'pikat-pinjam-alat' ); ?></h1>
-		<a class="page-title-action" href="<?php echo esc_url( alamat( 'peminjam', array( 'tampil' => 'tambah' ) ) ); ?>"><?php esc_html_e( 'Tambah peminjam', 'pikat-pinjam-alat' ); ?></a>
-		<hr class="wp-header-end">
-		<?php tampilkan_pesan(); ?>
+	<div class="pikat-halaman">
+		<div class="pikat-judul">
+			<h1><?php esc_html_e( 'Peminjam', 'pikat-pinjam-alat' ); ?></h1>
+			<?php tombol( alamat( 'peminjam', array( 'tampil' => 'tambah' ) ), __( 'Tambah peminjam', 'pikat-pinjam-alat' ), true ); ?>
+		</div>
+		<?php
+		tampilkan_pesan();
+		echo '<div class="pikat-alat">';
+		tampilkan_saringan( 'peminjam', array( '' => __( 'Aktif', 'pikat-pinjam-alat' ), 'arsip' => __( 'Arsip', 'pikat-pinjam-alat' ) ), $arsip ? 'arsip' : '' );
+		kotak_cari( 'peminjam', $arsip ? 'arsip' : '', $cari, __( 'Nama, identitas, atau kelompok', 'pikat-pinjam-alat' ) );
+		echo '</div>';
+		?>
 
-		<ul class="subsubsub">
-			<li><a href="<?php echo esc_url( alamat( 'peminjam' ) ); ?>" <?php echo $arsip ? '' : 'class="current" aria-current="page"'; ?>><?php esc_html_e( 'Aktif', 'pikat-pinjam-alat' ); ?></a> |</li>
-			<li><a href="<?php echo esc_url( alamat( 'peminjam', array( 'saring' => 'arsip' ) ) ); ?>" <?php echo $arsip ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e( 'Arsip', 'pikat-pinjam-alat' ); ?></a></li>
-		</ul>
-
-		<?php buka_form_cari( 'peminjam', $arsip ? array( 'saring' => 'arsip' ) : array() ); ?>
-			<label class="screen-reader-text" for="pikat-cari"><?php esc_html_e( 'Cari nama, identitas, atau kelompok', 'pikat-pinjam-alat' ); ?></label>
-			<input type="search" id="pikat-cari" name="cari" value="<?php echo esc_attr( $cari ); ?>" placeholder="<?php esc_attr_e( 'Nama atau identitas', 'pikat-pinjam-alat' ); ?>">
-			<button type="submit" class="button"><?php esc_html_e( 'Cari', 'pikat-pinjam-alat' ); ?></button>
-		</form>
-
-		<?php if ( ! $daftar ) : ?>
-			<p class="pikat-bersih">
+		<?php
+		if ( ! $daftar ) :
+			if ( '' !== $cari ) {
+				daftar_kosong( __( 'Tidak ada peminjam yang cocok.', 'pikat-pinjam-alat' ), alamat( 'peminjam' ), __( 'Tampilkan semua', 'pikat-pinjam-alat' ) );
+			} elseif ( $arsip ) {
+				daftar_kosong( __( 'Belum ada peminjam yang diarsipkan.', 'pikat-pinjam-alat' ), alamat( 'peminjam' ), __( 'Lihat yang aktif', 'pikat-pinjam-alat' ) );
+			} else {
+				daftar_kosong( __( 'Belum ada peminjam.', 'pikat-pinjam-alat' ), alamat( 'peminjam', array( 'tampil' => 'tambah' ) ), __( 'Tambah peminjam pertama', 'pikat-pinjam-alat' ) );
+			}
+			?>
+		<?php else : ?>
+		<ul class="pikat-daftar">
+			<?php
+			foreach ( $daftar as $orang ) :
+				$ringkas = Peminjam\ringkas_tanggungan( $tanggungan[ (int) $orang->id ] ?? array() );
+				?>
+			<li class="pikat-baris pikat-polos">
+				<div>
+					<p><strong><a href="<?php echo esc_url( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $orang->id ) ) ); ?>"><?php echo esc_html( $orang->nama ); ?></a></strong> <span class="pikat-redup"><?php echo esc_html( (string) $orang->kelompok ); ?></span></p>
+					<p class="pikat-redup"><?php echo esc_html( implode( ', ', array_filter( array( $orang->identitas, $orang->whatsapp ? '+' . $orang->whatsapp : null ) ) ) ); ?></p>
+					<?php if ( $ringkas ) : ?>
+					<p><?php echo esc_html( ucfirst( $ringkas ) ); ?></p>
+					<?php endif; ?>
+				</div>
 				<?php
-				if ( '' !== $cari ) {
-					esc_html_e( 'Tidak ada peminjam yang cocok dengan pencarian ini.', 'pikat-pinjam-alat' );
-				} elseif ( $arsip ) {
-					esc_html_e( 'Belum ada peminjam yang diarsipkan.', 'pikat-pinjam-alat' );
-				} else {
-					esc_html_e( 'Belum ada peminjam. Tambahkan di sini, atau langsung saat menyerahkan alat.', 'pikat-pinjam-alat' );
+				if ( ! $arsip ) {
+					tombol( alamat( 'peminjam', array( 'tampil' => 'ubah', 'id' => $orang->id ) ), __( 'Ubah', 'pikat-pinjam-alat' ) );
 				}
 				?>
-			</p>
-		<?php else : ?>
-		<table class="wp-list-table widefat striped pikat-tabel pikat-bersih">
-			<thead>
-				<tr>
-					<th scope="col"><?php esc_html_e( 'Nama', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Identitas', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'WhatsApp', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Tanggungan', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Aksi', 'pikat-pinjam-alat' ); ?></th>
-				</tr>
-			</thead>
-			<tbody>
-				<?php
-				foreach ( $daftar as $orang ) :
-					$ringkas = Peminjam\ringkas_tanggungan( $tanggungan[ (int) $orang->id ] ?? array() );
-					?>
-				<tr>
-					<td class="column-primary"><strong><a href="<?php echo esc_url( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $orang->id ) ) ); ?>"><?php echo esc_html( Peminjam\sebutan( $orang->nama, $orang->kelompok ) ); ?></a></strong></td>
-					<td data-colname="<?php esc_attr_e( 'Identitas', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( $orang->identitas ?? '-' ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'WhatsApp', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( $orang->whatsapp ? '+' . $orang->whatsapp : '-' ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'Tanggungan', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( $ringkas ? ucfirst( $ringkas ) : __( 'Tidak ada', 'pikat-pinjam-alat' ) ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'Aksi', 'pikat-pinjam-alat' ); ?>">
-						<div class="pikat-tombol">
-							<?php
-							tombol( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $orang->id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
-							if ( ! $arsip ) {
-								tombol( alamat( 'peminjam', array( 'tampil' => 'ubah', 'id' => $orang->id ) ), __( 'Ubah', 'pikat-pinjam-alat' ) );
-							}
-							?>
-						</div>
-					</td>
-				</tr>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
+			</li>
+			<?php endforeach; ?>
+		</ul>
 		<?php endif; ?>
 	</div>
 	<?php
@@ -129,15 +110,15 @@ function tampilkan_peminjam( int $id ): void {
 	$tanggungan = Peminjam\tanggungan( $id );
 	$riwayat    = Peminjam\riwayat( $id );
 	?>
-	<div class="wrap pikat">
+	<div class="pikat-halaman">
 		<h1><?php echo esc_html( Peminjam\sebutan( $orang->nama, $orang->kelompok ) ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'peminjam' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar peminjam', 'pikat-pinjam-alat' ); ?></a></p>
+		<p class="pikat-kembali"><a href="<?php echo esc_url( alamat( 'peminjam' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar peminjam', 'pikat-pinjam-alat' ); ?></a></p>
 
-		<table class="form-table pikat-rincian">
+		<dl class="pikat-rincian">
 			<?php
 			if ( $orang->diarsipkan_pada ) {
-				baris_rincian( __( 'Diarsipkan', 'pikat-pinjam-alat' ), Waktu\tampil( $orang->diarsipkan_pada ) );
+				baris_rincian( __( 'Diarsipkan', 'pikat-pinjam-alat' ), Waktu\tampil_lengkap( $orang->diarsipkan_pada ) );
 			}
 			baris_rincian( __( 'Identitas', 'pikat-pinjam-alat' ), $orang->identitas );
 			baris_rincian( __( 'Kelompok', 'pikat-pinjam-alat' ), $orang->kelompok );
@@ -146,10 +127,10 @@ function tampilkan_peminjam( int $id ): void {
 			baris_rincian( __( 'Catatan', 'pikat-pinjam-alat' ), $orang->catatan );
 			baris_rincian( __( 'Tanggungan', 'pikat-pinjam-alat' ), kalimat_tanggungan( $orang, $tanggungan ) );
 			?>
-		</table>
+		</dl>
 
 		<?php if ( null === $orang->diarsipkan_pada ) : ?>
-		<div class="pikat-tombol">
+		<div class="pikat-deret">
 			<?php
 			tombol( alamat( 'peminjam', array( 'tampil' => 'ubah', 'id' => $id ) ), __( 'Ubah data', 'pikat-pinjam-alat' ) );
 			if ( ! $tanggungan ) {
@@ -163,31 +144,27 @@ function tampilkan_peminjam( int $id ): void {
 		<?php if ( ! $riwayat ) : ?>
 			<p><?php esc_html_e( 'Belum pernah meminjam.', 'pikat-pinjam-alat' ); ?></p>
 		<?php else : ?>
-		<table class="wp-list-table widefat striped pikat-tabel">
-			<thead>
-				<tr>
-					<th scope="col"><?php esc_html_e( 'Unit', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Diserahkan', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Tenggat', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Status', 'pikat-pinjam-alat' ); ?></th>
-					<th scope="col"><?php esc_html_e( 'Ketepatan', 'pikat-pinjam-alat' ); ?></th>
-				</tr>
-			</thead>
-			<tbody>
-				<?php foreach ( $riwayat as $pinjaman ) : ?>
-				<tr>
-					<td class="column-primary"><strong><a href="<?php echo esc_url( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $pinjaman->id ) ) ); ?>"><?php echo esc_html( $pinjaman->nomor ); ?></a></strong></td>
-					<td data-colname="<?php esc_attr_e( 'Diserahkan', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( Waktu\tampil( $pinjaman->diserahkan_pada ) ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'Tenggat', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( Waktu\tampil( $pinjaman->tenggat ) ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'Status', 'pikat-pinjam-alat' ); ?>"><?php label_status( Status\hitung_pinjaman( $pinjaman ) ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'Ketepatan', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( ketepatan( $pinjaman ) ); ?></td>
-				</tr>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
+		<ul class="pikat-daftar">
+			<?php foreach ( $riwayat as $pinjaman ) : ?>
+			<li class="pikat-baris pikat-polos">
+				<div>
+					<p><strong><a href="<?php echo esc_url( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $pinjaman->id ) ) ); ?>"><?php echo esc_html( $pinjaman->nomor ); ?></a></strong> <?php label_status( Status\hitung_pinjaman( $pinjaman ) ); ?></p>
+					<p class="pikat-redup"><?php echo esc_html( kalimat_riwayat( $pinjaman ) ); ?></p>
+				</div>
+			</li>
+			<?php endforeach; ?>
+		</ul>
 		<?php endif; ?>
 	</div>
 	<?php
+}
+
+/** Misalnya "Diserahkan 5 Januari 2027 09.00, tenggat 6 Januari 2027 15.00. Tepat waktu." */
+function kalimat_riwayat( object $pinjaman ): string {
+	/* translators: 1: waktu diserahkan, 2: tenggat. */
+	$kalimat   = sprintf( __( 'Diserahkan %1$s, tenggat %2$s.', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $pinjaman->diserahkan_pada ), Waktu\tampil_kalimat( $pinjaman->tenggat ) );
+	$ketepatan = ketepatan( $pinjaman );
+	return '-' === $ketepatan ? $kalimat : $kalimat . ' ' . $ketepatan . '.';
 }
 
 /** Dinilai dari waktu diterima (A-17). Yang belum kembali baru bisa dinilai kalau tenggatnya lewat. */
@@ -208,12 +185,12 @@ function tampilkan_arsip_peminjam( int $id ): void {
 		return;
 	}
 	?>
-	<div class="wrap pikat">
+	<div class="pikat-halaman">
 		<h1><?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( 'Arsipkan %s?', 'pikat-pinjam-alat' ), Peminjam\sebutan( $orang->nama, $orang->kelompok ) ) ); ?></h1>
 		<p><?php esc_html_e( 'Orang ini tidak bisa dipilih saat menyerahkan alat, datanya tidak bisa diubah, dan identitasnya tidak bisa dipakai peminjam lain. Riwayat pinjamannya tetap ada di Arsip.', 'pikat-pinjam-alat' ); ?></p>
 		<?php buka_form( 'pikat_arsipkan_peminjam', array( 'id' => $id ) ); ?>
-			<div class="pikat-tombol">
-				<button type="submit" class="button pikat-bahaya"><?php esc_html_e( 'Ya, arsipkan', 'pikat-pinjam-alat' ); ?></button>
+			<div class="pikat-deret">
+				<button type="submit" class="pikat-tombol pikat-bahaya"><?php esc_html_e( 'Ya, arsipkan', 'pikat-pinjam-alat' ); ?></button>
 				<?php tombol( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
 			</div>
 		<?php tutup_form(); ?>
@@ -230,36 +207,32 @@ function tampilkan_form_peminjam( int $id ): void {
 	$lama  = isian_lama( 'pikat_simpan_peminjam' );
 	$isian = $lama['peminjam'] ?? ( $orang ? array_map( 'strval', (array) $orang ) : array() );
 	?>
-	<div class="wrap pikat">
+	<div class="pikat-halaman">
 		<h1><?php echo $id ? esc_html__( 'Ubah peminjam', 'pikat-pinjam-alat' ) : esc_html__( 'Tambah peminjam', 'pikat-pinjam-alat' ); ?></h1>
 		<?php tampilkan_pesan(); ?>
 		<?php if ( $id ) : ?>
 			<p><?php esc_html_e( 'Nama dan identitas di pinjaman lama tidak ikut berubah.', 'pikat-pinjam-alat' ); ?></p>
 		<?php endif; ?>
 		<?php buka_form( 'pikat_simpan_peminjam', array( 'id' => $id ) ); ?>
-			<table class="form-table" role="presentation">
-				<?php foreach ( isian_data_peminjam() as $kunci => $satu ) : ?>
-				<tr>
-					<th scope="row"><label for="pikat-peminjam-<?php echo esc_attr( $kunci ); ?>"><?php echo esc_html( $satu['label'] ); ?></label></th>
-					<td>
-						<?php
-						kotak_peminjam( $kunci, $satu, $isian, 'nama' === $kunci );
-						if ( 'nama' === $kunci && $lama ) {
-							pilihan_nama_kembar( $isian['nama'], $id, false );
-						}
-						?>
-					</td>
-				</tr>
-				<?php endforeach; ?>
-				<tr>
-					<th scope="row"><label for="pikat-catatan"><?php esc_html_e( 'Catatan', 'pikat-pinjam-alat' ); ?></label></th>
-					<td><textarea class="large-text" id="pikat-catatan" name="peminjam[catatan]" rows="3" maxlength="5000"><?php echo esc_textarea( $isian['catatan'] ?? '' ); ?></textarea></td>
-				</tr>
-			</table>
-			<p class="submit">
-				<button type="submit" class="button button-primary"><?php esc_html_e( 'Simpan peminjam', 'pikat-pinjam-alat' ); ?></button>
-				<a class="button" href="<?php echo esc_url( alamat( 'peminjam' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
-			</p>
+			<?php foreach ( isian_data_peminjam() as $kunci => $satu ) : ?>
+			<div class="pikat-isi">
+				<label for="pikat-peminjam-<?php echo esc_attr( $kunci ); ?>"><?php echo esc_html( $satu['label'] ); ?></label>
+				<?php
+				kotak_peminjam( $kunci, $satu, $isian, 'nama' === $kunci );
+				if ( 'nama' === $kunci && $lama ) {
+					pilihan_nama_kembar( $isian['nama'], $id, false );
+				}
+				?>
+			</div>
+			<?php endforeach; ?>
+			<div class="pikat-isi">
+				<label for="pikat-catatan"><?php esc_html_e( 'Catatan', 'pikat-pinjam-alat' ); ?></label>
+				<textarea id="pikat-catatan" name="peminjam[catatan]" rows="3" maxlength="5000"><?php echo esc_textarea( $isian['catatan'] ?? '' ); ?></textarea>
+			</div>
+			<div class="pikat-deret">
+				<button type="submit" class="pikat-tombol pikat-utama"><?php esc_html_e( 'Simpan peminjam', 'pikat-pinjam-alat' ); ?></button>
+				<a class="pikat-tombol" href="<?php echo esc_url( alamat( 'peminjam' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
+			</div>
 		<?php tutup_form(); ?>
 	</div>
 	<?php
@@ -278,7 +251,7 @@ function isian_data_peminjam(): array {
 
 function kotak_peminjam( string $kunci, array $satu, array $isian, bool $wajib ): void {
 	printf(
-		'<input type="%1$s" class="regular-text" id="pikat-peminjam-%2$s" name="peminjam[%2$s]" maxlength="%3$d" autocomplete="off" value="%4$s"%5$s>',
+		'<input type="%1$s" id="pikat-peminjam-%2$s" name="peminjam[%2$s]" maxlength="%3$d" autocomplete="off" value="%4$s"%5$s>',
 		esc_attr( $satu['jenis'] ),
 		esc_attr( $kunci ),
 		(int) $satu['maks'],
@@ -286,7 +259,7 @@ function kotak_peminjam( string $kunci, array $satu, array $isian, bool $wajib )
 		$wajib ? ' required' : ''
 	);
 	if ( $satu['bantuan'] ) {
-		printf( '<p class="description">%s</p>', esc_html( $satu['bantuan'] ) );
+		printf( '<p class="pikat-redup">%s</p>', esc_html( $satu['bantuan'] ) );
 	}
 }
 
@@ -306,12 +279,12 @@ function pilihan_nama_kembar( string $nama, int $kecuali, bool $bisa_pakai ): vo
 		<input type="hidden" name="nama_dikonfirmasi" value="<?php echo esc_attr( $nama ); ?>">
 		<?php foreach ( $kembar as $orang ) : ?>
 			<?php if ( $bisa_pakai ) : ?>
-			<label><input type="radio" name="nama_sama" value="<?php echo (int) $orang->id; ?>"> <?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( 'Pakai %s', 'pikat-pinjam-alat' ), teks_pilihan_peminjam( $orang, array() ) ) ); ?></label>
+			<label class="pikat-centang"><input type="radio" name="nama_sama" value="<?php echo (int) $orang->id; ?>"> <?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( 'Pakai %s', 'pikat-pinjam-alat' ), teks_pilihan_peminjam( $orang, array() ) ) ); ?></label>
 			<?php else : ?>
 			<a href="<?php echo esc_url( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $orang->id ) ) ); ?>"><?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( 'Lihat %s', 'pikat-pinjam-alat' ), teks_pilihan_peminjam( $orang, array() ) ) ); ?></a>
 			<?php endif; ?>
 		<?php endforeach; ?>
-		<label><input type="<?php echo $bisa_pakai ? 'radio' : 'checkbox'; ?>" name="nama_sama" value="baru"> <?php esc_html_e( 'Simpan sebagai orang lain', 'pikat-pinjam-alat' ); ?></label>
+		<label class="pikat-centang"><input type="<?php echo $bisa_pakai ? 'radio' : 'checkbox'; ?>" name="nama_sama" value="baru"> <?php esc_html_e( 'Simpan sebagai orang lain', 'pikat-pinjam-alat' ); ?></label>
 	</fieldset>
 	<?php
 }

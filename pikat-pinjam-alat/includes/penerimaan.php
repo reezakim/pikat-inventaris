@@ -234,6 +234,27 @@ function belum_beres( array $barang ): array {
 	return array_values( array_filter( $barang, static fn( $b ) => ! in_array( $b->status, SUDAH_BERES, true ) ) );
 }
 
+/**
+ * Sekali ambil untuk semua pinjaman yang menunggu diperiksa.
+ *
+ * @return array<int, object[]> ID pinjaman => kelengkapannya yang belum beres.
+ */
+function semua_belum_beres(): array {
+	global $wpdb;
+	$baris = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT k.* FROM %i k JOIN %i p ON p.id = k.pinjaman_id WHERE p.status = 'diterima' ORDER BY k.id",
+			Database\tabel( 'kelengkapan_pinjaman' ),
+			Database\tabel( 'pinjaman' )
+		)
+	);
+	$hasil = array();
+	foreach ( belum_beres( $baris ) as $barang ) {
+		$hasil[ (int) $barang->pinjaman_id ][] = $barang;
+	}
+	return $hasil;
+}
+
 function sebab( object $barang ): string {
 	return 'rusak' === $barang->status
 		/* translators: %s: nama kelengkapan. */

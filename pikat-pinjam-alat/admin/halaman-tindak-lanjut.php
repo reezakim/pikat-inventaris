@@ -27,10 +27,10 @@ function tampilkan_tindak_lanjut( int $id ): void {
 		/* translators: 1: nomor unit, 2: nama peminjam. */
 		: __( 'Tindak lanjut %1$s, dipinjam %2$s', 'pikat-pinjam-alat' );
 	?>
-	<div class="wrap pikat">
+	<div class="pikat-halaman">
 		<h1><?php echo esc_html( sprintf( $judul, $pinjaman->nomor, $pinjaman->peminjam_nama ) ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
+		<p class="pikat-kembali"><a href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Kembali ke Meja', 'pikat-pinjam-alat' ); ?></a></p>
 		<p>
 			<?php
 			label_status( Status\hitung_pinjaman( $pinjaman ) );
@@ -45,36 +45,27 @@ function tampilkan_tindak_lanjut( int $id ): void {
 
 		<h2><?php esc_html_e( 'Catat hasilnya setelah menghubungi', 'pikat-pinjam-alat' ); ?></h2>
 		<?php buka_form( 'pikat_tindak_lanjut', array( 'id' => $id ) ); ?>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Lewat', 'pikat-pinjam-alat' ); ?></th>
-					<td>
-						<fieldset class="pikat-hasil">
-							<legend class="screen-reader-text"><?php esc_html_e( 'Lewat', 'pikat-pinjam-alat' ); ?></legend>
-							<?php foreach ( TindakLanjut\CARA as $kode ) : ?>
-							<label><input type="radio" name="cara" required value="<?php echo esc_attr( $kode ); ?>" <?php checked( $lama['cara'] ?? '', $kode ); ?>> <?php echo esc_html( TindakLanjut\nama_cara( $kode ) ); ?></label>
-							<?php endforeach; ?>
-						</fieldset>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><label for="pikat-hasil"><?php esc_html_e( 'Hasil', 'pikat-pinjam-alat' ); ?></label></th>
-					<td>
-						<textarea class="large-text" id="pikat-hasil" name="hasil" rows="3" maxlength="5000" required><?php echo esc_textarea( $lama['hasil'] ?? '' ); ?></textarea>
-						<p class="description"><?php esc_html_e( 'Catatan tidak bisa diubah atau dihapus. Kalau salah, tambah catatan baru.', 'pikat-pinjam-alat' ); ?></p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><label for="pikat-janji"><?php esc_html_e( 'Janji kembali (opsional)', 'pikat-pinjam-alat' ); ?></label></th>
-					<td>
-						<input type="datetime-local" id="pikat-janji" name="janji" value="<?php echo esc_attr( $lama['janji'] ?? '' ); ?>">
-						<p class="description"><?php esc_html_e( 'Tenggatnya tidak ikut berubah. Kalau memang memberi waktu, pakai Ubah tenggat di halaman detail.', 'pikat-pinjam-alat' ); ?></p>
-						<?php keterangan_zona(); ?>
-					</td>
-				</tr>
-			</table>
-			<div class="pikat-tombol">
-				<button type="submit" class="button button-primary"><?php esc_html_e( 'Simpan catatan', 'pikat-pinjam-alat' ); ?></button>
+			<div class="pikat-isi">
+				<fieldset class="pikat-pilihan">
+					<legend><?php esc_html_e( 'Lewat', 'pikat-pinjam-alat' ); ?></legend>
+					<?php foreach ( TindakLanjut\CARA as $kode ) : ?>
+					<label class="pikat-centang"><input type="radio" name="cara" required value="<?php echo esc_attr( $kode ); ?>" <?php checked( $lama['cara'] ?? '', $kode ); ?>> <?php echo esc_html( TindakLanjut\nama_cara( $kode ) ); ?></label>
+					<?php endforeach; ?>
+				</fieldset>
+			</div>
+			<div class="pikat-isi">
+				<label for="pikat-hasil"><?php esc_html_e( 'Hasil', 'pikat-pinjam-alat' ); ?></label>
+				<textarea id="pikat-hasil" name="hasil" rows="3" maxlength="5000" required><?php echo esc_textarea( $lama['hasil'] ?? '' ); ?></textarea>
+				<p class="pikat-redup"><?php esc_html_e( 'Catatan tidak bisa diubah atau dihapus. Kalau salah, tambah catatan baru.', 'pikat-pinjam-alat' ); ?></p>
+			</div>
+			<div class="pikat-isi">
+				<label for="pikat-janji"><?php esc_html_e( 'Janji kembali (opsional)', 'pikat-pinjam-alat' ); ?></label>
+				<input type="datetime-local" id="pikat-janji" name="janji" value="<?php echo esc_attr( $lama['janji'] ?? '' ); ?>">
+				<p class="pikat-redup"><?php esc_html_e( 'Tenggatnya tidak ikut berubah. Kalau memang memberi waktu, pakai Ubah tenggat di halaman detail.', 'pikat-pinjam-alat' ); ?></p>
+				<?php keterangan_zona(); ?>
+			</div>
+			<div class="pikat-deret">
+				<button type="submit" class="pikat-tombol pikat-utama"><?php esc_html_e( 'Simpan catatan', 'pikat-pinjam-alat' ); ?></button>
 				<?php tombol( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) ), __( 'Detail pinjaman', 'pikat-pinjam-alat' ) ); ?>
 			</div>
 		<?php tutup_form(); ?>
@@ -102,10 +93,10 @@ function tampilkan_tombol_whatsapp( object $pinjaman ): void {
 	$pesan = TindakLanjut\pesan_whatsapp( $pinjaman, $orang->nama );
 	?>
 	<p>
-		<a class="button" href="<?php echo esc_url( TindakLanjut\tautan_whatsapp( $orang->whatsapp, $pesan ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Buka WhatsApp', 'pikat-pinjam-alat' ); ?></a>
+		<a class="pikat-tombol" href="<?php echo esc_url( TindakLanjut\tautan_whatsapp( $orang->whatsapp, $pesan ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Buka WhatsApp', 'pikat-pinjam-alat' ); ?></a>
 		<?php echo esc_html( '+' . $orang->whatsapp ); ?>
 	</p>
-	<p class="description"><?php /* translators: %s: isi pesan. */ echo esc_html( sprintf( __( 'Pesan yang sudah terisi: "%s" Kamu yang menekan kirim, dan membukanya belum tercatat sebagai sudah menghubungi.', 'pikat-pinjam-alat' ), $pesan ) ); ?></p>
+	<p class="pikat-redup"><?php /* translators: %s: isi pesan. */ echo esc_html( sprintf( __( 'Pesan yang sudah terisi: "%s" Kamu yang menekan kirim, dan membukanya belum tercatat sebagai sudah menghubungi.', 'pikat-pinjam-alat' ), $pesan ) ); ?></p>
 	<?php
 }
 
@@ -115,7 +106,7 @@ function tampilkan_riwayat_tindak_lanjut( int $pinjaman_id ): void {
 		echo '<p>' . esc_html__( 'Belum pernah dihubungi.', 'pikat-pinjam-alat' ) . '</p>';
 		return;
 	}
-	echo '<ul class="ul-disc">';
+	echo '<ul class="pikat-poin">';
 	foreach ( $riwayat as $satu ) {
 		echo '<li>' . esc_html( oleh( $satu->dibuat_pada, $satu->dibuat_oleh ) . ', ' . TindakLanjut\nama_cara( $satu->cara ) ) . '<br>' . nl2br( esc_html( $satu->hasil ) );
 		if ( $satu->janji_kembali ) {

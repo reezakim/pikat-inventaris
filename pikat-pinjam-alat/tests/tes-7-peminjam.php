@@ -377,7 +377,7 @@ tes( 'T-5 daftar menampilkan terakhir dihubungi, janjinya, dan janji yang terlew
 	sama( true, str_contains( $html, 'Dihubungi 2 jam lalu. Janji: besok' ) );
 	sama( true, str_contains( $html, 'Belum pernah dihubungi' ) );
 	sama( true, str_contains( $html, 'Terlambat</span> 1 hari' ) );
-	sama( 2, substr_count( $html, 'tampil=tindak-lanjut' ), 'hanya di yang terlambat dan hilang' );
+	sama( array( 0, true ), array( substr_count( $html, 'tampil=tindak-lanjut' ), str_contains( halaman_detail( $satu ), 'tampil=tindak-lanjut' ) ), 'tombolnya di detail' );
 	sama( false, str_contains( $html, 'Janji terlewat' ) );
 
 	TindakLanjut\tambah( $dua, 'langsung', 'Janji', jam_form( '+1 day' ) );

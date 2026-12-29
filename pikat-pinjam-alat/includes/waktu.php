@@ -36,7 +36,7 @@ function untuk_form( string $utc ): string {
 	return lokal( $utc )->format( FORMAT_FORM );
 }
 
-/** Misalnya "Hari ini 15.00" atau "5 Januari 2027 15.00". */
+/** Misalnya "Hari ini 15.00", "Kamis 15.00", atau "5 Januari 2027 15.00". */
 function tampil( string $utc, ?string $sekarang = null ): string {
 	$waktu    = lokal( $utc );
 	$hari_ini = lokal( $sekarang ?? sekarang() );
@@ -45,15 +45,21 @@ function tampil( string $utc, ?string $sekarang = null ): string {
 		$hari_ini->format( 'Y-m-d' )                     => __( 'Hari ini', 'pikat-pinjam-alat' ),
 		$hari_ini->modify( '+1 day' )->format( 'Y-m-d' ) => __( 'Besok', 'pikat-pinjam-alat' ),
 	);
+	// Berhenti di 6 hari, karena hari ke-7 namanya sama dengan hari ini.
+	for ( $i = 2; $i <= 6; $i++ ) {
+		$hari = $hari_ini->modify( "+$i day" );
+		$dekat[ $hari->format( 'Y-m-d' ) ] = nama_hari( (int) $hari->format( 'N' ) );
+	}
 	$tanggal = $dekat[ $waktu->format( 'Y-m-d' ) ]
 		?? $waktu->format( 'j' ) . ' ' . nama_bulan( (int) $waktu->format( 'n' ) ) . ' ' . $waktu->format( 'Y' );
 
 	return $tanggal . ' ' . $waktu->format( 'H.i' );
 }
 
-/** Untuk di tengah kalimat: "sampai hari ini 15.00". */
-function tampil_kalimat( string $utc ): string {
-	return lcfirst( tampil( $utc ) );
+/** Untuk di tengah kalimat: "sampai hari ini 15.00". Nama hari tetap berhuruf besar. */
+function tampil_kalimat( string $utc, ?string $sekarang = null ): string {
+	$teks = tampil( $utc, $sekarang );
+	return in_array( strtok( $teks, ' ' ), array_map( __NAMESPACE__ . '\\nama_hari', range( 1, 7 ) ), true ) ? $teks : lcfirst( $teks );
 }
 
 /** Lengkap dengan harinya, misalnya "Senin, 4 Januari 2027 15.00", karena dibaca orang di hari lain. */

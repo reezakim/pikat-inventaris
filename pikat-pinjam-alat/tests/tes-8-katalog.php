@@ -260,7 +260,7 @@ tes( 'Daftar Barang menghitung unit tersedia tanpa kueri per baris', function ()
 	$halaman = fn() => isi_halaman( fn() => Admin\halaman_unit() );
 	$html    = $halaman();
 	sama( true, str_contains( $html, '3 tersedia dari 5 unit' ), $html );
-	sama( true, str_contains( $html, 'dashicons-networking' ), 'ikon kategori' );
+	sama( true, str_contains( $html, 'siluet/router.svg' ), 'siluet untuk yang belum punya foto' );
 
 	$hitung = static function () use ( $wpdb, $halaman ): int {
 		$awal = $wpdb->num_queries;

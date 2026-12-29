@@ -78,6 +78,7 @@ function hitungan(): array {
 /**
  * @param int         $id         0 untuk jenis baru.
  * @param array       $isian      nama, kategori_id, merek, spesifikasi, izin, maks_per_orang, kelengkapan.
+ *                                Untuk jenis baru boleh ditambah unit: nomor, tempat_asal_id, jumlah.
  * @param string|null $foto       Letak foto yang baru diunggah.
  * @param bool        $hapus_foto Kosongkan fotonya. Diabaikan kalau ada foto baru.
  * @return int ID jenis.
@@ -85,6 +86,9 @@ function hitungan(): array {
 function simpan( int $id, array $isian, ?string $foto = null, bool $hapus_foto = false ): int {
 	$data   = periksa_isian( $isian );
 	$barang = Unit\periksa_kelengkapan( $isian['kelengkapan'] );
+	$unit   = 0 === $id && isset( $isian['unit'] )
+		? Unit\siapkan_banyak( $isian['unit'] + array( 'jenis_id' => 0, 'catatan' => '', 'kelengkapan' => $isian['kelengkapan'] ), $isian['unit']['jumlah'] )
+		: null;
 	// Mengolah gambar bisa beberapa detik, jadi dikerjakan sebelum ada baris yang dikunci.
 	$foto_baru = null === $foto ? null : Foto\simpan( $foto, $data['nama'] );
 	if ( $foto_baru || $hapus_foto ) {
@@ -92,7 +96,16 @@ function simpan( int $id, array $isian, ?string $foto = null, bool $hapus_foto =
 	}
 
 	try {
-		list( $id, $foto_lama ) = Database\transaksi( static fn() => tulis( $id, $data, $barang ) );
+		list( $id, $foto_lama ) = Database\transaksi(
+			static function () use ( $id, $data, $barang, $unit ): array {
+				$hasil = tulis( $id, $data, $barang );
+				if ( $unit ) {
+					$unit['data']['jenis_id'] = $hasil[0];
+					Unit\tulis_banyak( $unit );
+				}
+				return $hasil;
+			}
+		);
 	} catch ( \Throwable $e ) {
 		// ROLLBACK hanya berlaku untuk database. Berkasnya harus dihapus sendiri.
 		Foto\hapus( $foto_baru );

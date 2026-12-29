@@ -1,17 +1,22 @@
 /**
  * Mengecilkan foto di browser sebelum dikirim, karena foto HP biasanya melebihi
  * batas unggah server. Lokasi GPS juga sudah hilang sebelum meninggalkan HP.
- * Tanpa berkas ini form tetap bisa dipakai untuk foto yang cukup kecil.
+ * Pratinjaunya juga ditampilkan di sini. Tanpa berkas ini form tetap bisa dipakai untuk foto yang cukup kecil.
  */
 ( function () {
-	const pilihan = document.getElementById( 'pikat-foto' );
+	const wadah = document.getElementById( 'pikat-pilih-foto' );
 	const status = document.getElementById( 'pikat-foto-status' );
-	if ( ! pilihan || ! status || ! window.createImageBitmap || ! window.DataTransfer ) {
+	const pratinjau = document.getElementById( 'pikat-pratinjau' );
+	if ( ! wadah || ! status || ! pratinjau || ! window.createImageBitmap || ! window.DataTransfer ) {
 		return;
 	}
-	const tombol = pilihan.form.querySelector( '[type="submit"]' );
-	const batas = Number( pilihan.dataset.batas );
-	const sisi = Number( pilihan.dataset.sisi );
+	const semua = Array.from( wadah.querySelectorAll( 'input[type="file"]' ) );
+	const tombol = semua[ 0 ].form.querySelector( '[type="submit"]' );
+	const teks = wadah.dataset;
+	const batas = Number( teks.batas );
+	const sisi = Number( teks.sisi );
+	const semula = Array.from( pratinjau.childNodes );
+	let alamat = '';
 	let urutan = 0;
 
 	function ukuran( byte ) {
@@ -36,18 +41,46 @@
 		return hasil ? new File( [ hasil ], 'foto.jpg', { type: 'image/jpeg' } ) : berkas;
 	}
 
-	pilihan.addEventListener( 'change', async function () {
+	/** Kosong berarti kembali ke gambar yang tersimpan. */
+	function perlihatkan( berkas ) {
+		URL.revokeObjectURL( alamat );
+		if ( ! berkas ) {
+			pratinjau.replaceChildren( ...semula );
+			return;
+		}
+		alamat = URL.createObjectURL( berkas );
+		const bingkai = document.createElement( 'span' );
+		const gambar = document.createElement( 'img' );
+		bingkai.className = 'pikat-gambar';
+		gambar.alt = '';
+		// Browser tidak bisa membukanya, misalnya HEIC di Chrome.
+		gambar.onerror = function () {
+			perlihatkan( null );
+		};
+		gambar.src = alamat;
+		bingkai.append( gambar );
+		pratinjau.replaceChildren( bingkai );
+	}
+
+	async function pilih( pilihan ) {
+		// Kamera dan galeri bergantian, karena barangnya hanya punya satu foto.
+		semua.forEach( function ( satu ) {
+			satu.setCustomValidity( '' );
+			if ( satu !== pilihan ) {
+				satu.value = '';
+			}
+		} );
 		const berkas = pilihan.files[ 0 ];
 		const giliran = ++urutan;
-		pilihan.setCustomValidity( '' );
 		status.textContent = '';
 		tombol.disabled = false;
 		if ( ! berkas ) {
+			perlihatkan( null );
 			return;
 		}
 		// Selama diolah belum boleh dikirim, supaya yang terkirim bukan foto aslinya.
 		tombol.disabled = true;
-		status.textContent = pilihan.dataset.proses;
+		status.textContent = teks.proses;
 		let hasil = berkas;
 		try {
 			hasil = await kecilkan( berkas );
@@ -59,16 +92,24 @@
 			return;
 		}
 		if ( hasil !== berkas ) {
-			const wadah = new DataTransfer();
-			wadah.items.add( hasil );
-			pilihan.files = wadah.files;
+			const kiriman = new DataTransfer();
+			kiriman.items.add( hasil );
+			pilihan.files = kiriman.files;
 		}
+		perlihatkan( hasil );
 		tombol.disabled = false;
 		if ( hasil.size > batas ) {
-			pilihan.setCustomValidity( pilihan.dataset.besar );
-			status.textContent = pilihan.dataset.besar;
+			pilihan.setCustomValidity( teks.besar );
+			status.textContent = teks.besar;
 		} else {
-			status.textContent = pilihan.dataset.siap.replace( '%s', ukuran( hasil.size ) );
+			status.textContent = teks.siap.replace( '%s', ukuran( hasil.size ) );
 		}
+	}
+
+	semua.forEach( function ( satu ) {
+		satu.addEventListener( 'change', function () {
+			pilih( satu );
+		} );
 	} );
+	wadah.classList.add( 'pikat-hidup' );
 } )();

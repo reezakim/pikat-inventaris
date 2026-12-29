@@ -15,9 +15,10 @@ defined( 'ABSPATH' ) || exit;
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="noindex, nofollow">
 	<title><?php echo esc_html( daftar_bagian()[ bagian_sekarang() ]['judul'] . ' - PIKAT' ); ?></title>
+	<link rel="icon" href="<?php echo esc_url( plugins_url( 'assets/pikat-logo.svg', PIKAT_FILE ) ); ?>" type="image/svg+xml">
 	<?php wp_print_styles( array( 'pikat' ) ); ?>
 </head>
-<body class="pikat">
+<body class="pikat-situs">
 	<?php
 	tampilkan_situs();
 	wp_print_scripts( skrip_sekarang() );

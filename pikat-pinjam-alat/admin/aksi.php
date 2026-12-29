@@ -93,12 +93,14 @@ function pastikan_akses( string $izin = 'pikat_kelola' ): void {
  *
  * @param callable $kerja Mengembalikan pesan berhasil, atau melempar Gagal. Kalau
  *                        tersimpan tapi ada yang perlu dicek, kembalikan peringatan().
+ * @param string|\Closure $kalau_berhasil Alamat berikutnya. Fungsi, kalau alamatnya baru
+ *                        diketahui setelah tersimpan.
  */
-function selesaikan( string $aksi, callable $kerja, string $kalau_berhasil, string $kalau_gagal, array $isian = array() ): never {
+function selesaikan( string $aksi, callable $kerja, string|\Closure $kalau_berhasil, string $kalau_gagal, array $isian = array() ): never {
 	try {
 		$pesan = $kerja();
 		titip_pesan( ...( is_array( $pesan ) ? $pesan : array( 'success', $pesan ) ) );
-		$tujuan = $kalau_berhasil;
+		$tujuan = is_string( $kalau_berhasil ) ? $kalau_berhasil : $kalau_berhasil();
 	} catch ( Gagal $e ) {
 		titip_pesan( 'error', $e->getMessage(), $aksi, Gagal::MUAT_ULANG === $e->getCode() ? array() : $isian );
 		$tujuan = $kalau_gagal;
@@ -170,6 +172,15 @@ function kiriman_foto( string $kunci ): ?string {
 		throw new Gagal( __( 'Fotonya tidak terkirim dengan utuh. Coba lagi.', 'pikat-pinjam-alat' ) );
 	}
 	return $_FILES[ $kunci ]['tmp_name'];
+}
+
+/** Form Tambah barang punya dua tombol: kamera dan galeri. */
+function kiriman_foto_jenis(): ?string {
+	$dipilih = array_values( array_filter( array( 'foto_kamera', 'foto' ), static fn( $k ) => UPLOAD_ERR_NO_FILE !== kode_unggahan( $k ) ) );
+	if ( count( $dipilih ) > 1 ) {
+		throw new Gagal( __( 'Fotonya terpilih dua. Pakai salah satu saja, dari kamera atau galeri.', 'pikat-pinjam-alat' ) );
+	}
+	return $dipilih ? kiriman_foto( $dipilih[0] ) : null;
 }
 
 function kiriman_peminjam(): array {
@@ -293,17 +304,36 @@ function tangani_simpan_jenis(): void {
 		'izin'           => kiriman_teks( 'izin' ),
 		'maks_per_orang' => kiriman_teks( 'maks_per_orang' ),
 		'kelengkapan'    => kiriman_kelengkapan(),
-		'foto_dipilih'   => UPLOAD_ERR_NO_FILE !== kode_unggahan( 'foto' ),
+		'jumlah_unit'    => kiriman_angka( 'jumlah_unit' ),
+		'nomor'          => kiriman_teks( 'nomor' ),
+		'tempat_asal_id' => kiriman_angka( 'tempat_asal_id' ),
+		'foto_dipilih'   => array( UPLOAD_ERR_NO_FILE, UPLOAD_ERR_NO_FILE ) !== array( kode_unggahan( 'foto_kamera' ), kode_unggahan( 'foto' ) ),
 	);
+	$unit  = $id ? 0 : $isian['jumlah_unit'];
+	$baru  = 0;
 
 	selesaikan(
 		'pikat_simpan_jenis',
-		static function () use ( $id, $isian, $hapus ): string {
-			Jenis\simpan( $id, $isian, kiriman_foto( 'foto' ), $hapus );
+		static function () use ( $id, $isian, $hapus, $unit, &$baru ): string {
+			$data = $isian;
+			if ( $unit ) {
+				$data['unit'] = array(
+					'nomor'          => $isian['nomor'],
+					'tempat_asal_id' => $isian['tempat_asal_id'],
+					'jumlah'         => $unit,
+				);
+			}
+			$baru = Jenis\simpan( $id, $data, kiriman_foto_jenis(), $hapus );
+			if ( $unit ) {
+				/* translators: 1: nama jenis, 2: jumlah unit. */
+				return sprintf( __( '%1$s dan %2$d unit disimpan.', 'pikat-pinjam-alat' ), $isian['nama'], $unit );
+			}
 			/* translators: %s: nama jenis. */
-			return sprintf( __( 'Jenis %s disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
+			return sprintf( __( '%s disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
 		},
-		$id ? alamat_jenis( $id ) : alamat( 'barang' ),
+		static function () use ( &$baru ): string {
+			return alamat_jenis( $baru );
+		},
 		$id ? alamat_jenis( $id, 'ubah-jenis' ) : alamat( 'barang', array( 'tampil' => 'tambah-jenis' ) ),
 		$isian
 	);

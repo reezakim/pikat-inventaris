@@ -82,7 +82,9 @@ function buka_form( string $aksi, array $tersembunyi = array(), bool $berkas = f
 	<form method="post" action="<?php echo esc_url( $tujuan ); ?>"<?php echo $berkas ? ' enctype="multipart/form-data"' : ''; ?>>
 		<input type="hidden" name="action" value="<?php echo esc_attr( $aksi ); ?>">
 		<?php
-		wp_nonce_field( $aksi );
+		// Bukan wp_nonce_field(), karena id-nya selalu sama dan satu halaman bisa punya beberapa form.
+		printf( '<input type="hidden" name="_wpnonce" value="%s">', esc_attr( wp_create_nonce( $aksi ) ) );
+		wp_referer_field();
 		foreach ( $tersembunyi as $nama => $nilai ) {
 			printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $nama ), esc_attr( (string) $nilai ) );
 		}
@@ -106,8 +108,8 @@ function tutup_form(): void {
 }
 
 /** Pilihan tempat. Tempat nonaktif hanya muncul kalau memang sedang terpilih. */
-function pilihan_tempat( string $nama, int $terpilih, string $ajakan ): void {
-	printf( '<select name="%1$s" id="pikat-%1$s" required>', esc_attr( $nama ) );
+function pilihan_tempat( string $nama, int $terpilih, string $ajakan, bool $wajib = true ): void {
+	printf( '<select name="%1$s" id="pikat-%1$s"%2$s>', esc_attr( $nama ), $wajib ? ' required' : '' );
 	printf( '<option value="">%s</option>', esc_html( $ajakan ) );
 	foreach ( \Pikat\Tempat\daftar() as $tempat ) {
 		if ( (int) $tempat->aktif || (int) $tempat->id === $terpilih ) {
@@ -123,7 +125,7 @@ function pilihan_tempat( string $nama, int $terpilih, string $ajakan ): void {
 }
 
 function tombol( string $alamat, string $teks, bool $utama = false ): void {
-	printf( '<a class="button%s" href="%s">%s</a>', $utama ? ' button-primary' : '', esc_url( $alamat ), esc_html( $teks ) );
+	printf( '<a class="pikat-tombol%s" href="%s">%s</a>', $utama ? ' pikat-utama' : '', esc_url( $alamat ), esc_html( $teks ) );
 }
 
 /** Warnanya hanya bantuan, tulisannya selalu ada. */
@@ -136,38 +138,74 @@ function baris_rincian( string $label, string|\Closure|null $isi ): void {
 	if ( null === $isi || '' === $isi ) {
 		return;
 	}
-	echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>';
+	echo '<div><dt>' . esc_html( $label ) . '</dt><dd>';
 	if ( $isi instanceof \Closure ) {
 		$isi();
 	} else {
 		echo nl2br( esc_html( $isi ) );
 	}
-	echo '</td></tr>';
+	echo '</dd></div>';
 }
 
-/** Misalnya "Hari ini 15.00 oleh Petugas Satu". Akun petugas bisa saja sudah dihapus. */
+/** Misalnya "Selasa, 29 Desember 2026 15.00 oleh Petugas Satu". Akun petugas bisa saja sudah dihapus. */
 function oleh( string $utc, ?string $user_id ): string {
 	$user = get_userdata( (int) $user_id );
 	/* translators: 1: waktu, 2: nama petugas. */
-	return sprintf( __( '%1$s oleh %2$s', 'pikat-pinjam-alat' ), Waktu\tampil( $utc ), $user ? $user->display_name : __( 'petugas yang akunnya sudah dihapus', 'pikat-pinjam-alat' ) );
+	return sprintf( __( '%1$s oleh %2$s', 'pikat-pinjam-alat' ), Waktu\tampil_lengkap( $utc ), $user ? $user->display_name : __( 'petugas yang akunnya sudah dihapus', 'pikat-pinjam-alat' ) );
 }
 
 /** Zona waktu yang salah membuat tenggat meleset berjam-jam, jadi selalu diperlihatkan. */
 function keterangan_zona(): void {
 	printf(
-		'<p class="description">%s</p>',
+		'<p class="pikat-redup">%s</p>',
 		/* translators: 1: jam sekarang, 2: nama zona waktu. */
 		esc_html( sprintf( __( 'Menurut jam situs, sekarang %1$s (%2$s).', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( Waktu\sekarang() ), wp_timezone_string() ) )
 	);
 }
 
+/** Tampilan kosong selalu punya satu langkah berikutnya. */
+function daftar_kosong( string $teks, string $alamat, string $ajakan ): void {
+	echo '<div class="pikat-kosong"><p>' . esc_html( $teks ) . '</p>';
+	tombol( $alamat, $ajakan );
+	echo '</div>';
+}
+
+/**
+ * Saringan di atas daftar, berupa tautan supaya alamatnya bisa disimpan.
+ *
+ * @param array<string, string> $pilihan Kode => tulisan. Kode kosong berarti tanpa saringan.
+ */
+function tampilkan_saringan( string $bagian, array $pilihan, string $terpilih ): void {
+	echo '<nav class="pikat-saring" aria-label="' . esc_attr__( 'Saringan', 'pikat-pinjam-alat' ) . '">';
+	foreach ( $pilihan as $kode => $teks ) {
+		printf(
+			'<a href="%s"%s>%s</a>',
+			esc_url( alamat( $bagian, '' === $kode ? array() : array( 'saring' => $kode ) ) ),
+			$kode === $terpilih ? ' aria-current="true"' : '',
+			esc_html( $teks )
+		);
+	}
+	echo '</nav>';
+}
+
+function kotak_cari( string $bagian, string $saring, string $cari, string $label ): void {
+	buka_form_cari( $bagian, '' === $saring ? array() : array( 'saring' => $saring ) );
+	printf(
+		'<label class="pikat-sembunyi" for="pikat-cari">%1$s</label><input type="search" id="pikat-cari" name="cari" value="%2$s" placeholder="%1$s"><button type="submit" class="pikat-tombol">%3$s</button>',
+		esc_attr( $label ),
+		esc_attr( $cari ),
+		esc_html__( 'Cari', 'pikat-pinjam-alat' )
+	);
+	tutup_form();
+}
+
 /** Dipakai kalau ID di alamat tidak menunjuk ke data mana pun. */
 function tampilkan_tidak_ditemukan( string $teks, string $kembali ): void {
 	?>
-	<div class="wrap pikat">
+	<div class="pikat-halaman">
 		<h1><?php esc_html_e( 'PIKAT', 'pikat-pinjam-alat' ); ?></h1>
 		<p><?php echo esc_html( $teks ); ?></p>
-		<p><a class="button" href="<?php echo esc_url( $kembali ); ?>"><?php esc_html_e( 'Kembali', 'pikat-pinjam-alat' ); ?></a></p>
+		<p><a class="pikat-tombol" href="<?php echo esc_url( $kembali ); ?>"><?php esc_html_e( 'Kembali', 'pikat-pinjam-alat' ); ?></a></p>
 	</div>
 	<?php
 }

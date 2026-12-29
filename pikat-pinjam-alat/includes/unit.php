@@ -97,30 +97,44 @@ function tambah( array $isian ): int {
  * @return int[] ID unit.
  */
 function tambah_banyak( array $isian, int $jumlah ): array {
-	$data   = periksa_isian( $isian );
-	$barang = periksa_kelengkapan( $isian['kelengkapan'] );
-	$nomor  = nomor_berurutan( $data['nomor'], $jumlah );
+	$siap = siapkan_banyak( $isian, $jumlah );
+	return Database\transaksi( static fn(): array => tulis_banyak( $siap ) );
+}
 
-	return Database\transaksi(
-		static function () use ( $data, $barang, $nomor ): array {
-			$jenis = Jenis\kunci_aktif( $data['jenis_id'] );
-			pastikan_tempat_asal( $data['tempat_asal_id'] );
-			pastikan_nomor_bebas( $nomor );
-			$data['nama']               = $jenis->nama;
-			$data['tempat_sekarang_id'] = $data['tempat_asal_id'];
-			$data['dibuat_pada']        = current_time( 'mysql', true );
-
-			$hasil = array();
-			foreach ( $nomor as $satu ) {
-				// Tetap bisa keduluan petugas lain setelah dicek. Kunci uniknya yang memutuskan.
-				$id = Database\sisip( 'unit', array( 'nomor' => $satu ) + $data, pesan_nomor_ganda( $satu ) );
-				simpan_kelengkapan( $id, $barang );
-				Database\catat( 'tambah', 'unit', $id );
-				$hasil[] = $id;
-			}
-			return $hasil;
-		}
+/** Semua yang bisa diperiksa tanpa mengunci apa pun. */
+function siapkan_banyak( array $isian, int $jumlah ): array {
+	$data = periksa_isian( $isian );
+	return array(
+		'data'   => $data,
+		'barang' => periksa_kelengkapan( $isian['kelengkapan'] ),
+		'nomor'  => nomor_berurutan( $data['nomor'], $jumlah ),
 	);
+}
+
+/**
+ * Tanpa transaksi sendiri, supaya bisa tersimpan bersama jenis barunya.
+ *
+ * @param array $siap Hasil siapkan_banyak().
+ * @return int[] ID unit.
+ */
+function tulis_banyak( array $siap ): array {
+	$data  = $siap['data'];
+	$jenis = Jenis\kunci_aktif( $data['jenis_id'] );
+	pastikan_tempat_asal( $data['tempat_asal_id'] );
+	pastikan_nomor_bebas( $siap['nomor'] );
+	$data['nama']               = $jenis->nama;
+	$data['tempat_sekarang_id'] = $data['tempat_asal_id'];
+	$data['dibuat_pada']        = current_time( 'mysql', true );
+
+	$hasil = array();
+	foreach ( $siap['nomor'] as $satu ) {
+		// Tetap bisa keduluan petugas lain setelah dicek. Kunci uniknya yang memutuskan.
+		$id = Database\sisip( 'unit', array( 'nomor' => $satu ) + $data, pesan_nomor_ganda( $satu ) );
+		simpan_kelengkapan( $id, $siap['barang'] );
+		Database\catat( 'tambah', 'unit', $id );
+		$hasil[] = $id;
+	}
+	return $hasil;
 }
 
 /**

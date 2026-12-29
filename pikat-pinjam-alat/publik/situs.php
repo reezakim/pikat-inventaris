@@ -9,6 +9,8 @@ use Pikat\Admin;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/gambar.php';
+
 /** Isian alamat yang ikut dibawa melewati form masuk. */
 const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari' );
 
@@ -70,8 +72,8 @@ function kirim_kepala(): void {
 }
 
 function daftarkan_aset(): void {
-	wp_register_style( 'pikat', plugins_url( 'assets/admin.css', PIKAT_FILE ), array(), PIKAT_VERSI );
-	foreach ( array( 'serahkan', 'foto' ) as $skrip ) {
+	wp_register_style( 'pikat', plugins_url( 'assets/gaya.css', PIKAT_FILE ), array(), PIKAT_VERSI );
+	foreach ( array( 'serahkan', 'foto', 'barang' ) as $skrip ) {
 		wp_register_script( 'pikat-' . $skrip, plugins_url( "assets/$skrip.js", PIKAT_FILE ), array(), PIKAT_VERSI, true );
 	}
 }
@@ -83,8 +85,10 @@ function skrip_sekarang(): array {
 	}
 	return array(
 		'serahkan'     => array( 'pikat-serahkan' ),
-		'tambah-jenis' => array( 'pikat-foto' ),
-		'ubah-jenis'   => array( 'pikat-foto' ),
+		'tambah-jenis' => array( 'pikat-foto', 'pikat-barang' ),
+		'ubah-jenis'   => array( 'pikat-foto', 'pikat-barang' ),
+		'tambah'       => array( 'pikat-barang' ),
+		'ubah'         => array( 'pikat-barang' ),
 	)[ Admin\kata_alamat( 'tampil' ) ] ?? array();
 }
 
@@ -106,7 +110,7 @@ function tampilkan_kepala( string $aktif ): void {
 	?>
 	<header class="pikat-kepala">
 		<div class="pikat-dalam">
-			<strong>PIKAT</strong>
+			<img src="<?php echo esc_url( plugins_url( 'assets/pikat-logo-putih.svg', PIKAT_FILE ) ); ?>" alt="PIKAT">
 			<?php if ( '' !== $aktif ) : ?>
 			<nav class="pikat-menu" aria-label="<?php esc_attr_e( 'Menu PIKAT', 'pikat-pinjam-alat' ); ?>">
 				<?php foreach ( daftar_bagian() as $kode => $bagian ) : ?>
@@ -149,7 +153,7 @@ function tampilkan_form_masuk( string $bagian ): void {
 		'habis' => __( 'Kamu sudah keluar, jadi isian tadi belum tersimpan. Masuk lagi, lalu ulangi.', 'pikat-pinjam-alat' ),
 	)[ Admin\kata_alamat( 'masuk' ) ] ?? '';
 	?>
-	<div class="pikat-masuk">
+	<div class="pikat-halaman pikat-sempit">
 		<h1><?php esc_html_e( 'Masuk ke PIKAT', 'pikat-pinjam-alat' ); ?></h1>
 		<?php
 		if ( $pesan ) {
