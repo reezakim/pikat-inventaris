@@ -11,6 +11,7 @@ use Pikat\Jenis;
 use Pikat\Peminjam;
 use Pikat\Pinjaman;
 use Pikat\Teks;
+use Pikat\Unit;
 use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
@@ -20,6 +21,9 @@ const UNIT_SEKALIGUS = 20;
 
 /** Pinjaman yang masih memakai jatah peminjamnya (J-5). Yang sudah diterima tidak lagi dipegang. */
 const MASIH_DIPEGANG = array( 'disiapkan', 'dipinjam', 'hilang' );
+
+const PILIH = 'SELECT a.*, orang.nama AS peminjam_nama, orang.kelompok AS peminjam_kelompok
+	FROM %i a LEFT JOIN %i orang ON orang.id = a.peminjam_id ';
 
 /**
  * @param int   $peminjam_id Selalu dari akun yang login, tidak pernah dari form.
@@ -147,6 +151,207 @@ function putuskan( object $pengajuan, string $ke, array $data = array() ): void 
 	);
 }
 
+/**
+ * Menyetujui belum berarti menyerahkan. Unitnya disiapkan dan terkunci untuk orang ini (J-9).
+ *
+ * @param int[]  $unit_id Unit yang diberikan, untuk semua jenis sekaligus. Boleh kurang dari yang diminta (J-7).
+ * @param string $tenggat Isian datetime-local.
+ */
+function setujui( int $id, array $unit_id, string $tenggat ): void {
+	$unit_id = array_unique( $unit_id );
+	if ( ! $unit_id ) {
+		throw new Gagal( __( 'Pilih minimal satu unit. Kalau tidak ada yang bisa diberikan, pakai Tolak dan tulis alasannya.', 'pikat-pinjam-alat' ) );
+	}
+	sort( $unit_id );
+	$tenggat = Pinjaman\tenggat_sah( $tenggat );
+	// Isi pengajuan tidak berubah setelah dikirim, jadi aman dibaca sebelum transaksi.
+	$awal = ambil( $id );
+	if ( ! $awal ) {
+		throw new Gagal( pesan_tidak_ditemukan() );
+	}
+
+	Database\transaksi(
+		static function () use ( $awal, $id, $unit_id, $tenggat ): void {
+			$orang     = Peminjam\kunci_aktif( (int) $awal->peminjam_id );
+			$pengajuan = Database\kunci_baris( 'pengajuan', $id, pesan_tidak_ditemukan() );
+			putuskan( $pengajuan, 'disetujui' );
+			$jenis_id = array_map( 'intval', array_column( $awal->isi, 'jenis_id' ) );
+			sort( $jenis_id );
+			$jenis = array();
+			foreach ( $jenis_id as $satu ) {
+				$jenis[ $satu ] = Jenis\kunci( $satu );
+			}
+			array_walk( $unit_id, static fn( int $satu ) => Unit\kunci( $satu ) );
+
+			$diberikan = array();
+			$semua_isi = array_column( $awal->isi, null, 'jenis_id' );
+			foreach ( $unit_id as $satu ) {
+				$unit = Unit\ambil( $satu );
+				$isi  = $semua_isi[ $unit->jenis_id ] ?? null;
+				if ( ! $isi ) {
+					/* translators: %s: nomor unit. */
+					throw new Gagal( sprintf( __( '%s tidak termasuk barang yang diajukan.', 'pikat-pinjam-alat' ), $unit->nomor ) );
+				}
+				if ( ! Jenis\boleh_diajukan( $jenis[ (int) $unit->jenis_id ], $orang->golongan ) ) {
+					/* translators: %s: nama jenis. */
+					throw new Gagal( sprintf( __( '%s tidak lagi boleh diajukan peminjam ini. Lepas centang unitnya, atau tolak pengajuannya.', 'pikat-pinjam-alat' ), $isi->nama_jenis ) );
+				}
+				Pinjaman\pastikan_tersedia( $unit );
+				$diberikan[ (int) $isi->id ] = ( $diberikan[ (int) $isi->id ] ?? 0 ) + 1;
+				if ( $diberikan[ (int) $isi->id ] > (int) $isi->jumlah_diminta ) {
+					/* translators: 1: nama jenis, 2: jumlah. */
+					throw new Gagal( sprintf( __( '%1$s hanya diminta %2$d. Lepas centang yang lebih.', 'pikat-pinjam-alat' ), $isi->nama_jenis, $isi->jumlah_diminta ) );
+				}
+				Database\sisip(
+					'pinjaman',
+					array(
+						'unit_id'            => $satu,
+						'kunci_unit_id'      => $satu,
+						'peminjam_id'        => $orang->id,
+						'peminjam_nama'      => $orang->nama,
+						'peminjam_identitas' => $orang->identitas,
+						'pengajuan_isi_id'   => $isi->id,
+						'keperluan'          => $pengajuan->keperluan,
+						'status'             => 'disiapkan',
+						'disiapkan_pada'     => Waktu\sekarang(),
+						'disiapkan_oleh'     => get_current_user_id(),
+						'tenggat'            => $tenggat,
+					),
+					Pinjaman\pesan_keduluan( $unit->nomor )
+				);
+			}
+			foreach ( $awal->isi as $isi ) {
+				Database\perbarui( 'pengajuan_isi', array( 'jumlah_disetujui' => $diberikan[ (int) $isi->id ] ?? 0 ), array( 'id' => $isi->id ) );
+			}
+			Database\catat( 'setujui', 'pengajuan', $id, array( 'unit_id' => $unit_id ) );
+		}
+	);
+}
+
+function tolak( int $id, string $alasan ): void {
+	$alasan = Teks\wajib( $alasan, __( 'Alasan', 'pikat-pinjam-alat' ), 500 );
+	Database\transaksi(
+		static function () use ( $id, $alasan ): void {
+			putuskan( Database\kunci_baris( 'pengajuan', $id, pesan_tidak_ditemukan() ), 'ditolak', array( 'alasan' => $alasan ) );
+			Database\catat( 'tolak', 'pengajuan', $id );
+		}
+	);
+}
+
+/**
+ * Satu-satunya jalan keluar untuk unit yang disiapkan. Tersimpan semua atau tidak sama sekali (J-11).
+ *
+ * @param array<int, array<int, int>> $dibawa  ID pinjaman => ( ID kelengkapan unit => jumlah ).
+ * @param string                      $tenggat Selalu diisi, jadi tenggat yang sudah lewat pasti diganti (J-10).
+ */
+function serahkan( int $id, array $dibawa, string $tenggat ): void {
+	if ( ! $dibawa ) {
+		throw new Gagal( __( 'Pilih unit yang diambil, minimal satu.', 'pikat-pinjam-alat' ) );
+	}
+	$tenggat = Pinjaman\tenggat_sah( $tenggat );
+	Pinjaman\urus_banyak(
+		array_keys( $dibawa ),
+		'disiapkan',
+		static function ( object $pinjaman ) use ( $id, $dibawa, $tenggat ): void {
+			if ( (int) $pinjaman->pengajuan_id !== $id ) {
+				/* translators: %s: nomor unit. */
+				throw new Gagal( sprintf( __( '%s tidak termasuk pengajuan ini.', 'pikat-pinjam-alat' ), $pinjaman->nomor ) );
+			}
+			$barang = Pinjaman\barang_dibawa( Unit\kelengkapan( (int) $pinjaman->unit_id ), $dibawa[ (int) $pinjaman->id ] );
+			Pinjaman\pindah_status(
+				$pinjaman,
+				'dipinjam',
+				array(
+					'tenggat'         => $tenggat,
+					'diserahkan_pada' => Waktu\sekarang(),
+					'diserahkan_oleh' => get_current_user_id(),
+				)
+			);
+			Pinjaman\catat_dibawa( (int) $pinjaman->id, (int) $pinjaman->unit_id, $barang );
+			tambah_diserahkan( (int) $pinjaman->pengajuan_isi_id, 1 );
+		}
+	);
+}
+
+/** Dihitung oleh database, supaya dua petugas yang menyerahkan bersamaan tidak saling menimpa angkanya. */
+function tambah_diserahkan( int $isi_id, int $jumlah ): void {
+	global $wpdb;
+	Database\tulis( static fn() => $wpdb->query( $wpdb->prepare( 'UPDATE %i SET jumlah_diserahkan = jumlah_diserahkan + %d WHERE id = %d', Database\tabel( 'pengajuan_isi' ), $jumlah, $isi_id ) ) );
+}
+
+/** Semua unit pengajuan ini yang belum diambil (J-10). */
+function lepas( int $id, string $alasan ): void {
+	$siap = array_filter( pinjaman( $id ), static fn( $p ) => 'disiapkan' === $p->status );
+	if ( ! $siap ) {
+		throw new Gagal( __( 'Tidak ada unit yang masih disiapkan di pengajuan ini.', 'pikat-pinjam-alat' ) );
+	}
+	Pinjaman\batalkan_banyak( array_map( 'intval', array_column( $siap, 'id' ) ), 'disiapkan', $alasan );
+}
+
+/** Beserta isi dan nama peminjamnya. */
+function ambil( int $id ): ?object {
+	global $wpdb;
+	return dengan_isi( $wpdb->get_results( $wpdb->prepare( PILIH . 'WHERE a.id = %d', Database\tabel( 'pengajuan' ), Database\tabel( 'peminjam' ), $id ) ) )[0] ?? null;
+}
+
+/** Semua yang menunggu keputusan, terlama lebih dulu. */
+function menunggu(): array {
+	global $wpdb;
+	return dengan_isi( $wpdb->get_results( $wpdb->prepare( PILIH . "WHERE a.status = 'menunggu' ORDER BY a.dibuat_pada, a.id", Database\tabel( 'pengajuan' ), Database\tabel( 'peminjam' ) ) ) );
+}
+
+/** @param object[] $daftar Hasil menunggu(). */
+function cari( array $daftar, string $kata ): array {
+	return '' === $kata ? $daftar : array_filter( $daftar, static fn( $p ) => false !== mb_stripos( $p->peminjam_nama . "\n" . ringkas_isi( $p->isi ), $kata ) );
+}
+
+/** Unit yang diberikan untuk pengajuan ini, termasuk yang sudah dilepas atau selesai. */
+function pinjaman( int $id ): array {
+	global $wpdb;
+	return $wpdb->get_results(
+		$wpdb->prepare(
+			'SELECT p.*, u.nomor, u.nama AS nama_unit
+			FROM %i p JOIN %i i ON i.id = p.pengajuan_isi_id JOIN %i u ON u.id = p.unit_id
+			WHERE i.pengajuan_id = %d ORDER BY i.id, p.id',
+			Database\tabel( 'pinjaman' ),
+			Database\tabel( 'pengajuan_isi' ),
+			Database\tabel( 'unit' ),
+			$id
+		)
+	);
+}
+
+/**
+ * Yang disetujui dihitung dari pinjamannya (J-12), supaya tidak mungkin berbeda dari keadaan unitnya.
+ *
+ * @param object[]|null $pinjaman Hasil pinjaman(), kalau sudah diambil.
+ */
+function hitung_status( object $pengajuan, ?array $pinjaman = null ): string {
+	if ( 'disetujui' !== $pengajuan->status ) {
+		return $pengajuan->status;
+	}
+	$status = array_column( $pinjaman ?? pinjaman( (int) $pengajuan->id ), 'status' );
+	if ( in_array( 'disiapkan', $status, true ) ) {
+		return 'siap';
+	}
+	if ( array_diff( $status, Peminjam\SUDAH_BERAKHIR ) ) {
+		return 'berjalan';
+	}
+	return in_array( 'selesai', $status, true ) ? 'selesai' : 'tidak_diambil';
+}
+
+function nama_status( string $kode ): string {
+	return array(
+		'menunggu'      => __( 'Menunggu persetujuan', 'pikat-pinjam-alat' ),
+		'siap'          => __( 'Siap diambil', 'pikat-pinjam-alat' ),
+		'berjalan'      => __( 'Sedang dipinjam', 'pikat-pinjam-alat' ),
+		'selesai'       => __( 'Selesai', 'pikat-pinjam-alat' ),
+		'tidak_diambil' => __( 'Tidak jadi dipinjam', 'pikat-pinjam-alat' ),
+		'ditolak'       => __( 'Ditolak', 'pikat-pinjam-alat' ),
+		'dibatalkan'    => __( 'Dibatalkan peminjam', 'pikat-pinjam-alat' ),
+	)[ $kode ] ?? $kode;
+}
+
 /** Milik satu orang, yang terbaru di atas, beserta isinya. */
 function milik( int $peminjam_id ): array {
 	global $wpdb;
@@ -174,9 +379,10 @@ function dengan_isi( array $daftar ): array {
 	return $daftar;
 }
 
-function jumlah_menunggu( int $peminjam_id ): int {
+/** @param int $peminjam_id 0 untuk semua orang. */
+function jumlah_menunggu( int $peminjam_id = 0 ): int {
 	global $wpdb;
-	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE peminjam_id = %d AND status = 'menunggu'", Database\tabel( 'pengajuan' ), $peminjam_id ) );
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE status = 'menunggu' AND ( 0 = %d OR peminjam_id = %d )", Database\tabel( 'pengajuan' ), $peminjam_id, $peminjam_id ) );
 }
 
 /** Misalnya "2 Router, 1 Laptop". */

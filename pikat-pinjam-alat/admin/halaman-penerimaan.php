@@ -5,6 +5,7 @@
 
 namespace Pikat\Admin;
 
+use Pikat\Peminjam;
 use Pikat\Penerimaan;
 use Pikat\Pinjaman;
 use Pikat\Status;
@@ -34,27 +35,51 @@ function tampilkan_form_terima( int $id ): void {
 	if ( ! $pinjaman ) {
 		return;
 	}
-	$lama = isian_lama( 'pikat_terima' );
+	$lama   = isian_lama( 'pikat_terima' );
+	$lain   = pinjaman_lain( $pinjaman );
+	$dengan = array_intersect_key( $lain, array_flip( id_alamat( 'dengan' ) ) );
+	$semua  = array( $pinjaman, ...array_values( $dengan ) );
 	?>
 	<div class="pikat-halaman">
-		<h1><?php /* translators: 1: nomor unit, 2: nama peminjam. */ echo esc_html( sprintf( __( 'Terima %1$s dari %2$s', 'pikat-pinjam-alat' ), $pinjaman->nomor, $pinjaman->peminjam_nama ) ); ?></h1>
-		<?php tampilkan_pesan(); ?>
-		<p><?php /* translators: %s: tenggat. */ echo esc_html( sprintf( __( 'Tenggat: %s', 'pikat-pinjam-alat' ), Waktu\tampil( $pinjaman->tenggat ) ) ); ?></p>
-
-		<?php buka_form( 'pikat_terima', array( 'id' => $id ) ); ?>
+		<h1>
+			<?php
+			echo esc_html(
+				$dengan
+					/* translators: 1: jumlah unit, 2: nama peminjam. */
+					? sprintf( __( 'Terima %1$d unit dari %2$s', 'pikat-pinjam-alat' ), count( $semua ), $pinjaman->peminjam_nama )
+					/* translators: 1: nomor unit, 2: nama peminjam. */
+					: sprintf( __( 'Terima %1$s dari %2$s', 'pikat-pinjam-alat' ), $pinjaman->nomor, $pinjaman->peminjam_nama )
+			);
+			?>
+		</h1>
+		<?php
+		tampilkan_pesan();
+		if ( $lain ) {
+			pilihan_terima_bersama( $pinjaman, $lain, $dengan );
+		}
+		buka_form( 'pikat_terima' );
+		?>
 			<div class="pikat-isi">
 				<label for="pikat-tempat_id"><?php esc_html_e( 'Diterima di', 'pikat-pinjam-alat' ); ?></label>
 				<?php pilihan_tempat( 'tempat_id', (int) ( $lama['tempat_id'] ?? 0 ), __( 'Pilih tempat', 'pikat-pinjam-alat' ) ); ?>
 				<p class="pikat-redup"><?php esc_html_e( 'Tempat alat ini sekarang berada, walaupun bukan tempat asalnya.', 'pikat-pinjam-alat' ); ?></p>
 			</div>
-			<?php foreach ( Pinjaman\kelengkapan( $id ) as $barang ) : ?>
+			<?php foreach ( $semua as $satu ) : ?>
+				<?php $satu_id = (int) $satu->id; ?>
+			<input type="hidden" name="pinjaman[]" value="<?php echo (int) $satu_id; ?>">
+				<?php if ( $dengan ) : ?>
+			<h2><?php echo esc_html( $satu->nomor ); ?></h2>
+				<?php endif; ?>
+			<p class="pikat-redup"><?php /* translators: %s: tenggat. */ echo esc_html( sprintf( __( 'Tenggat: %s', 'pikat-pinjam-alat' ), Waktu\tampil( $satu->tenggat ) ) ); ?></p>
+				<?php foreach ( Pinjaman\kelengkapan( $satu_id ) as $barang ) : ?>
 			<div class="pikat-isi"><?php pilihan_hasil( $barang, $lama['hasil'][ (int) $barang->id ] ?? array() ); ?></div>
-			<?php endforeach; ?>
+				<?php endforeach; ?>
 			<div class="pikat-isi">
-				<label for="pikat-catatan"><?php esc_html_e( 'Catatan', 'pikat-pinjam-alat' ); ?></label>
-				<textarea id="pikat-catatan" name="catatan" rows="3" maxlength="5000"><?php echo esc_textarea( $lama['catatan'] ?? '' ); ?></textarea>
+				<label for="pikat-catatan-<?php echo (int) $satu_id; ?>"><?php /* translators: %s: nomor unit. */ echo esc_html( sprintf( __( 'Catatan %s', 'pikat-pinjam-alat' ), $satu->nomor ) ); ?></label>
+				<textarea id="pikat-catatan-<?php echo (int) $satu_id; ?>" name="catatan[<?php echo (int) $satu_id; ?>]" rows="3" maxlength="5000"><?php echo esc_textarea( $lama['catatan'][ $satu_id ] ?? '' ); ?></textarea>
 				<p class="pikat-redup"><?php esc_html_e( 'Wajib diisi kalau ada kelengkapan yang rusak.', 'pikat-pinjam-alat' ); ?></p>
 			</div>
+			<?php endforeach; ?>
 			<div class="pikat-deret">
 				<button type="submit" class="pikat-tombol pikat-utama"><?php esc_html_e( 'Simpan penerimaan', 'pikat-pinjam-alat' ); ?></button>
 				<a class="pikat-tombol" href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
@@ -62,6 +87,28 @@ function tampilkan_form_terima( int $id ): void {
 		<?php tutup_form(); ?>
 	</div>
 	<?php
+}
+
+/** @return array<int, object> Yang juga masih dibawa orang yang sama. */
+function pinjaman_lain( object $pinjaman ): array {
+	$milik = $pinjaman->peminjam_id ? Peminjam\tanggungan( (int) $pinjaman->peminjam_id ) : array();
+	$milik = array_filter( $milik, static fn( $p ) => $p->id !== $pinjaman->id && in_array( $p->status, Penerimaan\BISA_DITERIMA, true ) );
+	return array_column( $milik, null, 'id' );
+}
+
+/** Dipilih lewat alamat, jadi isian wajib milik unit yang tidak ikut memang tidak pernah ada di halaman. */
+function pilihan_terima_bersama( object $pinjaman, array $lain, array $dengan ): void {
+	buka_form_cari( 'meja', array( 'tampil' => 'terima', 'id' => $pinjaman->id ), '' );
+	?>
+		<fieldset class="pikat-pilihan">
+			<legend><?php /* translators: %s: nama peminjam. */ echo esc_html( sprintf( __( '%s juga membawa', 'pikat-pinjam-alat' ), $pinjaman->peminjam_nama ) ); ?></legend>
+			<?php foreach ( $lain as $id => $satu ) : ?>
+			<label class="pikat-centang"><input type="checkbox" name="dengan[]" value="<?php echo (int) $id; ?>" <?php checked( isset( $dengan[ $id ] ) ); ?>> <?php echo esc_html( $satu->nomor ); ?></label>
+			<?php endforeach; ?>
+		</fieldset>
+		<button type="submit" class="pikat-tombol"><?php echo $dengan ? esc_html__( 'Ganti pilihan', 'pikat-pinjam-alat' ) : esc_html__( 'Terima sekalian', 'pikat-pinjam-alat' ); ?></button>
+	<?php
+	tutup_form();
 }
 
 /** Sengaja tidak ada yang terpilih, supaya petugas benar-benar melihat barangnya (A-14). */

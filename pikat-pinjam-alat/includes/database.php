@@ -11,7 +11,7 @@ use Pikat\Pemasangan;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '6';
+const VERSI = '7';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -41,8 +41,9 @@ function perbarui_struktur(): void {
 			return;
 		}
 		buat_tabel();
+		longgarkan_penyerahan();
 		// Kalau ada tabel atau kolom yang gagal dibuat, versinya jangan dicatat supaya dicoba lagi.
-		if ( struktur_lengkap() ) {
+		if ( struktur_lengkap() && penyerahan_boleh_kosong() ) {
 			isi_jenis_unit();
 			Pemasangan\pasang_role();
 			update_option( 'pikat_versi_db', VERSI );
@@ -110,6 +111,24 @@ function isi_jenis_unit(): void {
 	);
 }
 
+/**
+ * Unit yang baru disiapkan memang belum diserahkan (J-9). dbDelta() hanya membandingkan
+ * tipe dan nilai bawaan kolom, jadi NOT NULL menjadi NULL harus diubah sendiri.
+ */
+function longgarkan_penyerahan(): void {
+	global $wpdb;
+	if ( ! penyerahan_boleh_kosong() ) {
+		tulis( static fn() => $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i MODIFY diserahkan_pada datetime NULL, MODIFY diserahkan_oleh bigint(20) unsigned NULL', tabel( 'pinjaman' ) ) ) );
+	}
+}
+
+/** struktur_lengkap() hanya melihat nama kolom, jadi hasil ALTER TABLE dibaca lagi dari database. */
+function penyerahan_boleh_kosong(): bool {
+	global $wpdb;
+	$boleh = array_column( $wpdb->get_results( $wpdb->prepare( 'SHOW COLUMNS FROM %i', tabel( 'pinjaman' ) ) ), 'Null', 'Field' );
+	return 'YES' === ( $boleh['diserahkan_pada'] ?? '' ) && 'YES' === ( $boleh['diserahkan_oleh'] ?? '' );
+}
+
 /** Kolomnya ikut dicek, karena pembaruan plugin sering hanya menambah kolom di tabel lama. */
 function struktur_lengkap(): bool {
 	global $wpdb;
@@ -175,10 +194,13 @@ function struktur(): array {
   peminjam_id bigint(20) unsigned NULL,
   peminjam_nama varchar(191) NOT NULL,
   peminjam_identitas varchar(100) NULL,
+  pengajuan_isi_id bigint(20) unsigned NULL,
   keperluan varchar(255) NULL,
   status varchar(20) NOT NULL DEFAULT 'dipinjam',
-  diserahkan_pada datetime NOT NULL,
-  diserahkan_oleh bigint(20) unsigned NOT NULL,
+  disiapkan_pada datetime NULL,
+  disiapkan_oleh bigint(20) unsigned NULL,
+  diserahkan_pada datetime NULL,
+  diserahkan_oleh bigint(20) unsigned NULL,
   tenggat datetime NOT NULL,
   hilang_pada datetime NULL,
   hilang_oleh bigint(20) unsigned NULL,
@@ -194,6 +216,7 @@ function struktur(): array {
   UNIQUE KEY kunci_unit_id (kunci_unit_id),
   KEY unit_id (unit_id),
   KEY peminjam_id (peminjam_id),
+  KEY pengajuan_isi_id (pengajuan_isi_id),
   KEY status_tenggat (status,tenggat)
 ) ENGINE=InnoDB {$c};",
 		'kelengkapan_pinjaman' => "CREATE TABLE {$p}kelengkapan_pinjaman (

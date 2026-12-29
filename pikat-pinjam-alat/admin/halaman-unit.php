@@ -58,7 +58,7 @@ function tampilkan_unit( int $id ): void {
 		<div class="pikat-deret">
 			<?php
 			if ( null !== $unit->pinjaman_id ) {
-				tombol_lanjut( (int) $unit->pinjaman_id, $unit->status_pinjaman );
+				tombol_lanjut( (int) $unit->pinjaman_id, $unit->status_pinjaman, (int) $unit->pengajuan_id );
 			} elseif ( (int) $unit->tempat_sekarang_id !== (int) $unit->tempat_asal_id ) {
 				form_sudah_pulang( $unit, 'barang' );
 			}

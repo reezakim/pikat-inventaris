@@ -35,6 +35,15 @@ function halaman_pinjaman_saya(): void {
 	$belum     = array_filter( $berjalan, static fn( $p ) => 'diterima' === $p->status ) ? Penerimaan\semua_belum_beres() : array();
 	$lampau    = array_udiff( $riwayat, $berjalan, static fn( $a, $b ) => (int) $a->id <=> (int) $b->id );
 	$ditutup   = array_filter( $pengajuan, static fn( $p ) => in_array( $p->status, array( 'ditolak', 'dibatalkan' ), true ) );
+	// Yang dikabulkan penuh sudah terlihat dari unitnya. Yang sebagian perlu disebut (J-7).
+	$dipakai   = array_map( 'intval', array_column( $berjalan, 'pengajuan_isi_id' ) );
+	foreach ( array_filter( $pengajuan, __NAMESPACE__ . '\\disetujui_sebagian' ) as $satu ) {
+		if ( array_intersect( array_map( 'intval', array_column( $satu->isi, 'id' ) ), $dipakai ) ) {
+			$menunggu[] = $satu;
+		} else {
+			$ditutup[] = $satu;
+		}
+	}
 	?>
 	<div class="pikat-halaman">
 		<h1><?php esc_html_e( 'Pinjaman saya', 'pikat-pinjam-alat' ); ?></h1>
@@ -79,7 +88,18 @@ function baris_pengajuan( object $pengajuan ): void {
 		<div>
 			<p><strong><?php echo esc_html( Pengajuan\ringkas_isi( $pengajuan->isi ) ); ?></strong></p>
 			<p><?php echo esc_html( kalimat_pengajuan( $pengajuan ) ); ?></p>
-			<p class="pikat-redup"><?php /* translators: 1: keperluan, 2: tenggat. */ echo esc_html( sprintf( __( 'Untuk %1$s. Dikembalikan paling lambat %2$s.', 'pikat-pinjam-alat' ), $pengajuan->keperluan, Waktu\tampil_kalimat( $pengajuan->tenggat_diminta ) ) ); ?></p>
+			<p class="pikat-redup">
+				<?php
+				echo esc_html(
+					'disetujui' === $pengajuan->status
+						// Tenggatnya bisa sudah diubah petugas, dan yang berlaku tertulis di tiap unit.
+						/* translators: %s: keperluan. */
+						? sprintf( __( 'Untuk %s.', 'pikat-pinjam-alat' ), $pengajuan->keperluan )
+						/* translators: 1: keperluan, 2: tenggat. */
+						: sprintf( __( 'Untuk %1$s. Dikembalikan paling lambat %2$s.', 'pikat-pinjam-alat' ), $pengajuan->keperluan, Waktu\tampil_kalimat( $pengajuan->tenggat_diminta ) )
+				);
+				?>
+			</p>
 		</div>
 		<?php
 		if ( $menunggu ) {
@@ -92,9 +112,22 @@ function baris_pengajuan( object $pengajuan ): void {
 	<?php
 }
 
+function disetujui_sebagian( object $pengajuan ): bool {
+	return 'disetujui' === $pengajuan->status
+		&& array_sum( array_column( $pengajuan->isi, 'jumlah_disetujui' ) ) < array_sum( array_column( $pengajuan->isi, 'jumlah_diminta' ) );
+}
+
+/** Misalnya "2 dari 3 Router". */
+function kalimat_diberikan( object $isi ): string {
+	/* translators: 1: jumlah disetujui, 2: jumlah diminta, 3: nama jenis. */
+	return sprintf( __( '%1$d dari %2$d %3$s', 'pikat-pinjam-alat' ), $isi->jumlah_disetujui, $isi->jumlah_diminta, $isi->nama_jenis );
+}
+
 function kalimat_pengajuan( object $pengajuan ): string {
 	return match ( $pengajuan->status ) {
 		'menunggu'   => __( 'Menunggu keputusan petugas.', 'pikat-pinjam-alat' ),
+		/* translators: %s: misalnya 2 dari 3 Router. */
+		'disetujui'  => sprintf( __( 'Disetujui %s.', 'pikat-pinjam-alat' ), implode( ', ', array_map( __NAMESPACE__ . '\\kalimat_diberikan', $pengajuan->isi ) ) ),
 		/* translators: %s: alasan dari petugas. */
 		'ditolak'    => sprintf( __( 'Ditolak: %s', 'pikat-pinjam-alat' ), $pengajuan->alasan ),
 		'dibatalkan' => __( 'Kamu batalkan.', 'pikat-pinjam-alat' ),
@@ -116,6 +149,8 @@ function baris_pinjaman_saya( object $pinjaman, array $belum ): void {
 
 function kalimat_pinjaman( object $pinjaman, array $belum ): string {
 	return match ( Status\hitung_pinjaman( $pinjaman ) ) {
+		/* translators: %s: nama tempat. */
+		'disiapkan'   => sprintf( __( 'Sudah disetujui. Ambil di %s.', 'pikat-pinjam-alat' ), $pinjaman->tempat_asal ),
 		/* translators: %s: tenggat. */
 		'dipinjam'    => sprintf( __( 'Kembalikan sebelum %s.', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $pinjaman->tenggat ) ),
 		/* translators: 1: lama terlambat, 2: nama tempat. */

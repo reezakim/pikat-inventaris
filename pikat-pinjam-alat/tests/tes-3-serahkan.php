@@ -315,7 +315,7 @@ tes( 'Daftar pinjaman mendahulukan yang butuh tindakan', function () {
 	$nomor = static fn( $daftar ) => array_column( $daftar, 'nomor' );
 	$semua = Pinjaman\yang_diurus();
 	sama( array( 'Telat', 'Cek', 'Nyasar', 'Dekat', 'Lama' ), $nomor( $semua ) );
-	sama( array( 'dipinjam' => 3, 'terlambat' => 1, 'perlu_dicek' => 1, 'salah_tempat' => 1, 'hilang' => 0 ), Pinjaman\hitungan( $semua ) );
+	sama( array( 'dipinjam' => 3, 'terlambat' => 1, 'disiapkan' => 0, 'perlu_dicek' => 1, 'salah_tempat' => 1, 'hilang' => 0 ), Pinjaman\hitungan( $semua ) );
 	// Terlambat tetap dihitung dipinjam, karena alatnya memang masih di luar.
 	sama( array( 'Telat', 'Dekat', 'Lama' ), $nomor( Pinjaman\saring( $semua, 'dipinjam' ) ) );
 	sama( array( 'Dekat' ), $nomor( Pinjaman\saring( $semua, '', 'contoh satu' ) ) );

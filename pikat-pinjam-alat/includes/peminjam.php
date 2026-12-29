@@ -97,7 +97,7 @@ function semua_tanggungan( int $id = 0 ): array {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $beres hanya berisi %s.
 			"SELECT p.*, u.nomor FROM %i p JOIN %i u ON u.id = p.unit_id
 			WHERE p.peminjam_id IS NOT NULL AND ( 0 = %d OR p.peminjam_id = %d )
-				AND ( p.status IN ( 'dipinjam', 'hilang' )
+				AND ( p.status IN ( 'disiapkan', 'dipinjam', 'hilang' )
 					OR ( p.status = 'diterima' AND EXISTS (
 						SELECT 1 FROM %i k WHERE k.pinjaman_id = p.id AND k.status NOT IN ( {$beres} )
 					) ) )
@@ -130,6 +130,10 @@ function ringkas_tanggungan( array $tanggungan ): string {
 	if ( $telat ) {
 		/* translators: %d: jumlah unit. */
 		$bagian[] = sprintf( __( '%d terlambat', 'pikat-pinjam-alat' ), $telat );
+	}
+	if ( isset( $jumlah['disiapkan'] ) ) {
+		/* translators: %d: jumlah unit. */
+		$bagian[] = sprintf( __( '%d unit disiapkan untuknya', 'pikat-pinjam-alat' ), $jumlah['disiapkan'] );
 	}
 	if ( isset( $jumlah['hilang'] ) ) {
 		/* translators: %d: jumlah unit. */

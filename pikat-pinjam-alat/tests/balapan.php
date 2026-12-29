@@ -1,6 +1,7 @@
 <?php
 /**
- * Enam petugas berebut unit yang sama pada saat yang sama (A-10).
+ * Enam orang berebut pada saat yang sama: menyerahkan unit yang sama (A-10), menyetujui
+ * unit yang sama (J-8), dan melewati batas per orang dengan pengajuan bersamaan (J-5).
  *
  * Jalankan dari folder plugin-pikat:
  * docker compose run --rm cli wp eval-file wp-content/plugins/pikat-pinjam-alat/tests/balapan.php
@@ -15,6 +16,8 @@ namespace Pikat\Tes\Balapan;
 use Pikat\Database;
 use Pikat\Jenis;
 use Pikat\Gagal;
+use Pikat\Peminjam;
+use Pikat\Pengajuan;
 use Pikat\Pinjaman;
 use Pikat\Tempat;
 use Pikat\Unit;
@@ -26,26 +29,67 @@ const PREFIX  = 'tes_balapan_';
 const PETUGAS = 6;
 const RONDE   = 5;
 
-/** Semua petugas mulai di detik yang sama untuk setiap unit. */
-function jadi_petugas( float $mulai ): void {
-	for ( $unit_id = 1; $unit_id <= RONDE; $unit_id++ ) {
-		$isian = array(
-			'unit_id'           => $unit_id,
+/**
+ * Setiap lomba diulang RONDE kali. Hasilnya harus: satu berhasil, sisanya ditolak
+ * dengan potongan pesan ini.
+ */
+const LOMBA = array(
+	'serahkan' => 'baru saja dipinjam orang lain',
+	'setujui'  => 'sudah disiapkan untuk pengajuan lain',
+	'ajukan'   => 'paling banyak 1 per orang',
+);
+
+function tenggat(): string {
+	return ( new \DateTimeImmutable( '+1 day', wp_timezone() ) )->format( 'Y-m-d\TH:i' );
+}
+
+/** Enam petugas menyerahkan unit yang sama (A-10). */
+function serahkan( int $ronde ): void {
+	Pinjaman\serahkan(
+		array(
+			'unit_id'           => $ronde,
 			'peminjam_id'       => 0,
 			'peminjam'          => array( 'nama' => 'Peminjam Contoh' ),
 			'nama_dikonfirmasi' => 'Peminjam Contoh',
 			'keperluan'         => '',
-			'tenggat'           => ( new \DateTimeImmutable( '+1 day', wp_timezone() ) )->format( 'Y-m-d\TH:i' ),
-			'kelengkapan'       => array_map( 'intval', array_column( Unit\kelengkapan( $unit_id ), 'jumlah', 'id' ) ),
-		);
-		while ( microtime( true ) < $mulai + $unit_id * 0.4 ) {
-			usleep( 200 );
-		}
-		try {
-			Pinjaman\serahkan( $isian );
-			echo "BERHASIL\n";
-		} catch ( Gagal $e ) {
-			echo $e->getMessage() . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			'tenggat'           => tenggat(),
+			'kelengkapan'       => array_map( 'intval', array_column( Unit\kelengkapan( $ronde ), 'jumlah', 'id' ) ),
+		)
+	);
+}
+
+/** Enam petugas menyetujui enam pengajuan berbeda dengan unit yang sama (J-8). */
+function setujui( int $ronde, int $ke ): void {
+	Pengajuan\setujui( ( $ronde - 1 ) * PETUGAS + $ke, array( RONDE + $ronde ), tenggat() );
+}
+
+/** Satu peminjam mengirim enam pengajuan, padahal batasnya satu unit (J-5). */
+function ajukan( int $ronde ): void {
+	Pengajuan\ajukan(
+		PETUGAS + $ronde,
+		array(
+			'jumlah'    => array( 3 => 1 ),
+			'keperluan' => 'Balapan',
+			'tenggat'   => tenggat(),
+		)
+	);
+}
+
+/** Semua petugas mulai di saat yang sama untuk setiap ronde. */
+function jadi_petugas( float $mulai, int $ke ): void {
+	$giliran = 0;
+	foreach ( array_keys( LOMBA ) as $lomba ) {
+		for ( $ronde = 1; $ronde <= RONDE; $ronde++ ) {
+			++$giliran;
+			while ( microtime( true ) < $mulai + $giliran * 0.4 ) {
+				usleep( 200 );
+			}
+			try {
+				( __NAMESPACE__ . '\\' . $lomba )( $ronde, $ke );
+				echo "$lomba|BERHASIL\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			} catch ( Gagal $e ) {
+				echo "$lomba|" . $e->getMessage() . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
 		}
 	}
 }
@@ -62,9 +106,9 @@ function balapkan(): array {
 	// Cukup lama supaya semua proses sempat memuat WordPress sebelum aba-aba.
 	$mulai  = microtime( true ) + 8;
 	$proses = array();
-	for ( $i = 0; $i < PETUGAS; $i++ ) {
+	for ( $ke = 1; $ke <= PETUGAS; $ke++ ) {
 		$pipa     = array();
-		$jalan    = proc_open( array( 'wp', 'eval-file', __FILE__, 'petugas', (string) $mulai ), array( 1 => array( 'pipe', 'w' ) ), $pipa );
+		$jalan    = proc_open( array( 'wp', 'eval-file', __FILE__, 'petugas', (string) $mulai, (string) $ke ), array( 1 => array( 'pipe', 'w' ) ), $pipa );
 		$proses[] = array( $jalan, $pipa[1] );
 	}
 	$jawaban = array();
@@ -80,47 +124,74 @@ function jumlah( string $tabel ): int {
 	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', Database\tabel( $tabel ) ) );
 }
 
-function pimpin(): void {
-	hapus_tabel();
-	register_shutdown_function( __NAMESPACE__ . '\\hapus_tabel' );
-	Database\buat_tabel();
+/** Tabelnya baru dibuat, jadi ID-nya selalu mulai dari 1 dan berurutan. */
+function siapkan(): void {
 	$tempat = Tempat\simpan( 0, 'Jurusan' );
-	$jenis  = Jenis\simpan(
-		0,
-		array(
-			'nama'           => 'Router latihan',
-			'kategori_id'    => 0,
-			'merek'          => '',
-			'spesifikasi'    => '',
-			'izin'           => 'tidak',
-			'maks_per_orang' => '',
-			'kelengkapan'    => array(),
-		)
-	);
-	for ( $i = 1; $i <= RONDE; $i++ ) {
-		Unit\tambah(
+	foreach ( array( 'Router' => 5, 'Laptop' => 5, 'Kabel' => 1 ) as $nama => $batas ) {
+		$jenis = Jenis\simpan(
+			0,
 			array(
-				'nomor'          => 'Router ' . $i,
+				'nama'           => $nama,
+				'kategori_id'    => 0,
+				'merek'          => '',
+				'spesifikasi'    => '',
+				'izin'           => 'semua',
+				'maks_per_orang' => (string) $batas,
+				'kelengkapan'    => array(),
+			)
+		);
+		Unit\tambah_banyak(
+			array(
+				'nomor'          => $nama . '-01',
 				'jenis_id'       => $jenis,
 				'tempat_asal_id' => $tempat,
 				'catatan'        => '',
 				'kelengkapan'    => array( array( 'nama' => 'Adaptor', 'jumlah' => 1 ) ),
+			),
+			RONDE
+		);
+	}
+	for ( $i = 1; $i <= PETUGAS + RONDE; $i++ ) {
+		Peminjam\tambah( array( 'nama' => 'Contoh ' . $i ) );
+	}
+	for ( $i = 0; $i < RONDE * PETUGAS; $i++ ) {
+		Pengajuan\ajukan(
+			$i % PETUGAS + 1,
+			array(
+				'jumlah'    => array( 2 => 1 ),
+				'keperluan' => 'Balapan',
+				'tenggat'   => tenggat(),
 			)
 		);
 	}
+}
 
-	$jawaban  = balapkan();
-	$berhasil = count( array_keys( $jawaban, 'BERHASIL', true ) );
-	$kalah    = count( array_filter( $jawaban, static fn( $j ) => str_contains( $j, 'baru saja dipinjam orang lain' ) ) );
-	\WP_CLI::log( sprintf( '%d petugas, %d unit: %d berhasil, %d ditolak dengan pesan yang jelas', PETUGAS, RONDE, $berhasil, $kalah ) );
+function pimpin(): void {
+	hapus_tabel();
+	register_shutdown_function( __NAMESPACE__ . '\\hapus_tabel' );
+	Database\buat_tabel();
+	siapkan();
+	$semula  = array_map( __NAMESPACE__ . '\\jumlah', array( 'peminjam', 'pengajuan' ) );
+	$jawaban = balapkan();
 
-	$nyata   = array( $berhasil, $kalah, jumlah( 'pinjaman' ), jumlah( 'kelengkapan_pinjaman' ), jumlah( 'peminjam' ) );
-	$harapan = array( RONDE, RONDE * ( PETUGAS - 1 ), RONDE, RONDE, RONDE );
-	if ( $harapan !== $nyata ) {
-		\WP_CLI::log( implode( "\n", array_unique( $jawaban ) ) );
-		\WP_CLI::error( 'Harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );
+	$beres = true;
+	foreach ( LOMBA as $lomba => $pesan ) {
+		$milik    = array_filter( $jawaban, static fn( $j ) => str_starts_with( $j, $lomba . '|' ) );
+		$berhasil = count( array_keys( $milik, $lomba . '|BERHASIL', true ) );
+		$kalah    = count( array_filter( $milik, static fn( $j ) => str_contains( $j, $pesan ) ) );
+		\WP_CLI::log( sprintf( '%s: %d orang, %d ronde, %d berhasil, %d ditolak dengan pesan yang jelas', $lomba, PETUGAS, RONDE, $berhasil, $kalah ) );
+		if ( array( RONDE, RONDE * ( PETUGAS - 1 ) ) !== array( $berhasil, $kalah ) ) {
+			$beres = false;
+			\WP_CLI::log( implode( "\n", array_unique( $milik ) ) );
+		}
 	}
-	\WP_CLI::success( 'Setiap unit hanya keluar sekali.' );
+	// Yang kalah tidak boleh meninggalkan apa pun.
+	$nyata   = array_map( __NAMESPACE__ . '\\jumlah', array( 'pinjaman', 'kelengkapan_pinjaman', 'peminjam', 'pengajuan', 'pengajuan_isi' ) );
+	$harapan = array( RONDE * 2, RONDE, $semula[0] + RONDE, $semula[1] + RONDE, $semula[1] + RONDE );
+	if ( ! $beres || $harapan !== $nyata ) {
+		\WP_CLI::error( 'Jumlah barisnya harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );
+	}
+	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, dan batas per orang tidak terlewati.' );
 }
 
 $GLOBALS['wpdb']->prefix = PREFIX;
@@ -128,7 +199,7 @@ $GLOBALS['wpdb']->suppress_errors( true );
 wp_set_current_user( (int) get_users( array( 'role' => 'administrator', 'fields' => 'ID', 'number' => 1 ) )[0] );
 
 if ( 'petugas' === ( $args[0] ?? '' ) ) {
-	jadi_petugas( (float) $args[1] );
+	jadi_petugas( (float) $args[1], (int) $args[2] );
 } else {
 	pimpin();
 }

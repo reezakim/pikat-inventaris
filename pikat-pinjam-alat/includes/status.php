@@ -20,14 +20,15 @@ function hitung( object $unit, ?string $sekarang = null ): string {
 	if ( null !== $unit->diarsipkan_pada ) {
 		return 'diarsipkan';
 	}
-	if ( 'hilang' === $unit->status_pinjaman ) {
-		return 'hilang';
-	}
-	if ( 'dipinjam' === $unit->status_pinjaman ) {
-		return terlambat( $unit->tenggat, null, $sekarang ) ? 'terlambat' : 'dipinjam';
-	}
-	if ( 'diterima' === $unit->status_pinjaman ) {
-		return 'perlu_dicek';
+	if ( null !== $unit->status_pinjaman ) {
+		return match ( $unit->status_pinjaman ) {
+			'hilang'    => 'hilang',
+			'disiapkan' => 'disiapkan',
+			'dipinjam'  => terlambat( $unit->tenggat, null, $sekarang ) ? 'terlambat' : 'dipinjam',
+			'diterima'  => 'perlu_dicek',
+			// Unitnya masih terkunci, jadi jangan pernah jatuh ke Tersedia di bawah.
+			default     => 'tidak_dikenal',
+		};
 	}
 	if ( 'rusak' === $unit->kondisi ) {
 		return 'rusak';
@@ -43,7 +44,8 @@ function hitung_pinjaman( object $pinjaman ): string {
 	return match ( $pinjaman->status ) {
 		'dipinjam' => terlambat( $pinjaman->tenggat ) ? 'terlambat' : 'dipinjam',
 		'diterima' => 'perlu_dicek',
-		default    => $pinjaman->status,
+		'disiapkan', 'hilang', 'selesai', 'dibatalkan' => $pinjaman->status,
+		default    => 'tidak_dikenal',
 	};
 }
 
@@ -56,16 +58,18 @@ function terlambat( string $tenggat, ?string $diterima_pada = null, ?string $sek
 
 function nama( string $kode ): string {
 	return array(
-		'diarsipkan'   => __( 'Diarsipkan', 'pikat-pinjam-alat' ),
-		'hilang'       => __( 'Hilang', 'pikat-pinjam-alat' ),
-		'dipinjam'     => __( 'Dipinjam', 'pikat-pinjam-alat' ),
-		'terlambat'    => __( 'Terlambat', 'pikat-pinjam-alat' ),
-		'perlu_dicek'  => __( 'Perlu dicek', 'pikat-pinjam-alat' ),
-		'rusak'        => __( 'Rusak', 'pikat-pinjam-alat' ),
-		'salah_tempat' => __( 'Salah tempat', 'pikat-pinjam-alat' ),
-		'tersedia'     => __( 'Tersedia', 'pikat-pinjam-alat' ),
-		'selesai'      => __( 'Selesai', 'pikat-pinjam-alat' ),
-		'dibatalkan'   => __( 'Dibatalkan', 'pikat-pinjam-alat' ),
+		'diarsipkan'    => __( 'Diarsipkan', 'pikat-pinjam-alat' ),
+		'hilang'        => __( 'Hilang', 'pikat-pinjam-alat' ),
+		'disiapkan'     => __( 'Disiapkan', 'pikat-pinjam-alat' ),
+		'dipinjam'      => __( 'Dipinjam', 'pikat-pinjam-alat' ),
+		'terlambat'     => __( 'Terlambat', 'pikat-pinjam-alat' ),
+		'perlu_dicek'   => __( 'Perlu dicek', 'pikat-pinjam-alat' ),
+		'rusak'         => __( 'Rusak', 'pikat-pinjam-alat' ),
+		'salah_tempat'  => __( 'Salah tempat', 'pikat-pinjam-alat' ),
+		'tersedia'      => __( 'Tersedia', 'pikat-pinjam-alat' ),
+		'selesai'       => __( 'Selesai', 'pikat-pinjam-alat' ),
+		'dibatalkan'    => __( 'Dibatalkan', 'pikat-pinjam-alat' ),
+		'tidak_dikenal' => __( 'Status tidak dikenal', 'pikat-pinjam-alat' ),
 	)[ $kode ];
 }
 

@@ -604,11 +604,13 @@ main.pikat-dalam:has(.pikat-keranjang) {
 
 .pikat-status-terlambat,
 .pikat-status-hilang,
+.pikat-status-tidak_dikenal,
 .pikat-status-rusak {
 	color: var(--bahaya);
 }
 
 .pikat-status-dipinjam,
+.pikat-status-disiapkan,
 .pikat-status-perlu_dicek,
 .pikat-status-salah_tempat {
 	color: var(--tua);

@@ -51,7 +51,7 @@ function halaman_pantau(): void {
 				<div>
 					<p><strong><?php echo esc_html( $unit->peminjam_nama ); ?></strong></p>
 					<p><?php echo esc_html( $unit->nama . ' ' . $unit->nomor ); ?></p>
-					<p class="pikat-redup"><?php /* translators: %s: tenggat. */ echo esc_html( sprintf( 'dipinjam' === $unit->kode ? __( 'Kembali %s', 'pikat-pinjam-alat' ) : __( 'Tenggat %s', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $unit->tenggat ) ) ); ?></p>
+					<p class="pikat-redup"><?php echo esc_html( kalimat_tenggat( $unit ) ); ?></p>
 				</div>
 				<?php Admin\label_status( $unit->kode ); ?>
 			</li>
@@ -60,6 +60,20 @@ function halaman_pantau(): void {
 		echo '</ul>';
 	}
 	echo '</div>';
+}
+
+function kalimat_tenggat( object $unit ): string {
+	return sprintf(
+		match ( $unit->kode ) {
+			/* translators: %s: tenggat. */
+			'dipinjam'  => __( 'Kembali %s', 'pikat-pinjam-alat' ),
+			/* translators: %s: tenggat. */
+			'disiapkan' => __( 'Belum diambil. Tenggat %s', 'pikat-pinjam-alat' ),
+			/* translators: %s: tenggat. */
+			default     => __( 'Tenggat %s', 'pikat-pinjam-alat' ),
+		},
+		Waktu\tampil_kalimat( $unit->tenggat )
+	);
 }
 
 function halaman_pantau_barang(): void {

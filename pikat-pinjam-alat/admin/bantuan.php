@@ -22,6 +22,17 @@ function angka_alamat( string $kunci ): int {
 	return absint( $_GET[ $kunci ] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 }
 
+/** @return int[] Untuk isian berulang di alamat, misalnya dengan[]=3. */
+function id_alamat( string $kunci ): array {
+	return daftar_id( wp_unslash( $_GET[ $kunci ] ?? array() ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+}
+
+/** @return int[] Yang bukan angka dibuang. */
+function daftar_id( mixed $nilai ): array {
+	$nilai = is_array( $nilai ) ? array_filter( $nilai, 'is_scalar' ) : array();
+	return array_values( array_unique( array_filter( array_map( 'absint', $nilai ) ) ) );
+}
+
 function kata_alamat( string $kunci ): string {
 	return sanitize_key( $_GET[ $kunci ] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 }

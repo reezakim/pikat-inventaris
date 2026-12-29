@@ -225,6 +225,11 @@ function tautan_pemilik_identitas( string $identitas, int $kecuali ): void {
 
 /** Misalnya "Diserahkan 5 Januari 2027 09.00, tenggat 6 Januari 2027 15.00. Tepat waktu." */
 function kalimat_riwayat( object $pinjaman ): string {
+	// Unit yang baru disiapkan, atau dilepas sebelum diambil, tidak punya waktu penyerahan.
+	if ( null === $pinjaman->diserahkan_pada ) {
+		/* translators: 1: waktu disiapkan, 2: tenggat. */
+		return sprintf( __( 'Disiapkan %1$s, tenggat %2$s. Belum pernah diserahkan.', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $pinjaman->disiapkan_pada ), Waktu\tampil_kalimat( $pinjaman->tenggat ) );
+	}
 	/* translators: 1: waktu diserahkan, 2: tenggat. */
 	$kalimat   = sprintf( __( 'Diserahkan %1$s, tenggat %2$s.', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $pinjaman->diserahkan_pada ), Waktu\tampil_kalimat( $pinjaman->tenggat ) );
 	$ketepatan = ketepatan( $pinjaman );

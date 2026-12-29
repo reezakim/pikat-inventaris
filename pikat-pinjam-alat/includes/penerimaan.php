@@ -30,12 +30,25 @@ const SUDAH_BERES = array( 'lengkap', 'ditutup' );
  * @param array $hasil ID kelengkapan pinjaman => array( 'hasil' => ..., 'jumlah' => yang kembali baik ).
  */
 function terima( int $pinjaman_id, int $tempat_id, array $hasil, string $catatan ): void {
-	$catatan = Teks\opsional( $catatan, __( 'Catatan', 'pikat-pinjam-alat' ), 5000 );
+	terima_banyak( array( $pinjaman_id ), $tempat_id, $hasil, array( $pinjaman_id => $catatan ) );
+}
 
-	Pinjaman\urus(
+/**
+ * Beberapa unit yang kembali bersamaan, tersimpan semua atau tidak sama sekali (J-11).
+ *
+ * @param int[]              $pinjaman_id
+ * @param array              $hasil   Sama seperti terima(), untuk kelengkapan semua unit.
+ * @param array<int, string> $catatan ID pinjaman => catatannya.
+ */
+function terima_banyak( array $pinjaman_id, int $tempat_id, array $hasil, array $catatan ): void {
+	if ( ! $pinjaman_id ) {
+		throw new Gagal( __( 'Pilih unit yang diterima, minimal satu.', 'pikat-pinjam-alat' ) );
+	}
+	Pinjaman\urus_banyak(
 		$pinjaman_id,
 		BISA_DITERIMA,
 		static function ( object $pinjaman ) use ( $tempat_id, $hasil, $catatan ): void {
+			$catatan = Teks\opsional( $catatan[ (int) $pinjaman->id ] ?? '', __( 'Catatan', 'pikat-pinjam-alat' ), 5000 );
 			Tempat\pastikan_aktif( $tempat_id, __( 'Pilih tempat alat ini diterima.', 'pikat-pinjam-alat' ) );
 			$sekarang = Waktu\sekarang();
 

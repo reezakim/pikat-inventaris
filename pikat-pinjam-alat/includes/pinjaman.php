@@ -7,6 +7,7 @@ namespace Pikat\Pinjaman;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Pengajuan;
 use Pikat\Peminjam;
 use Pikat\Status;
 use Pikat\Teks;
@@ -19,11 +20,12 @@ function ambil( int $id ): ?object {
 	global $wpdb;
 	return $wpdb->get_row(
 		$wpdb->prepare(
-			'SELECT p.*, u.nomor, u.nama AS nama_unit, u.tempat_asal_id
-			FROM %i p JOIN %i u ON u.id = p.unit_id
+			'SELECT p.*, u.nomor, u.nama AS nama_unit, u.tempat_asal_id, i.pengajuan_id
+			FROM %i p JOIN %i u ON u.id = p.unit_id LEFT JOIN %i i ON i.id = p.pengajuan_isi_id
 			WHERE p.id = %d',
 			Database\tabel( 'pinjaman' ),
 			Database\tabel( 'unit' ),
+			Database\tabel( 'pengajuan_isi' ),
 			$id
 		)
 	);
@@ -84,14 +86,22 @@ function serahkan( array $isian ): int {
 				),
 				pesan_keduluan( $unit->nomor )
 			);
-			// Disalin, bukan dirujuk, supaya perubahan di unit tidak mengubah tanggungan peminjam (A-8, A-9).
-			foreach ( $barang as $satu ) {
-				Database\sisip( 'kelengkapan_pinjaman', array( 'pinjaman_id' => $id ) + $satu );
-			}
-			Database\catat( 'serahkan', 'pinjaman', $id, array( 'unit_id' => $unit_id ) );
+			catat_dibawa( $id, $unit_id, $barang );
 			return $id;
 		}
 	);
+}
+
+/**
+ * Disalin, bukan dirujuk, supaya perubahan di unit tidak mengubah tanggungan peminjam (A-8, A-9).
+ *
+ * @param array $barang Hasil barang_dibawa().
+ */
+function catat_dibawa( int $id, int $unit_id, array $barang ): void {
+	foreach ( $barang as $satu ) {
+		Database\sisip( 'kelengkapan_pinjaman', array( 'pinjaman_id' => $id ) + $satu );
+	}
+	Database\catat( 'serahkan', 'pinjaman', $id, array( 'unit_id' => $unit_id ) );
 }
 
 /**
@@ -177,12 +187,17 @@ function nyatakan_hilang( int $id, string $alasan ): void {
 	);
 }
 
-/** Untuk salah catat. Barisnya tetap ada sebagai riwayat (A-12). */
+/** Untuk salah catat (A-12), atau unit disiapkan yang tidak diambil (J-10). Barisnya tetap ada sebagai riwayat. */
 function batalkan( int $id, string $alasan ): void {
+	batalkan_banyak( array( $id ), array( 'dipinjam', 'disiapkan' ), $alasan );
+}
+
+/** @param int[] $id */
+function batalkan_banyak( array $id, string|array $status, string $alasan ): void {
 	$alasan = Teks\wajib( $alasan, __( 'Alasan', 'pikat-pinjam-alat' ), 5000 );
-	urus(
+	urus_banyak(
 		$id,
-		'dipinjam',
+		$status,
 		static function ( object $pinjaman ) use ( $alasan ): void {
 			pindah_status(
 				$pinjaman,
@@ -192,6 +207,13 @@ function batalkan( int $id, string $alasan ): void {
 					'catatan'       => $alasan,
 				)
 			);
+			if ( 'disiapkan' === $pinjaman->status ) {
+				Database\catat( 'lepas', 'pinjaman', (int) $pinjaman->id );
+				return;
+			}
+			if ( null !== $pinjaman->pengajuan_isi_id ) {
+				Pengajuan\tambah_diserahkan( (int) $pinjaman->pengajuan_isi_id, -1 );
+			}
 			Database\catat( 'batalkan', 'pinjaman', (int) $pinjaman->id );
 		}
 	);
@@ -205,21 +227,50 @@ function batalkan( int $id, string $alasan ): void {
  * @param callable        $kerja  Menerima baris pinjaman terbaru.
  */
 function urus( int $id, string|array $status, callable $kerja ): mixed {
+	return urus_banyak( array( $id ), $status, $kerja )[ $id ];
+}
+
+/**
+ * Sama seperti urus() untuk beberapa pinjaman, tersimpan semua atau tidak sama sekali (J-11).
+ *
+ * @param int[] $id
+ * @return array<int, mixed> ID pinjaman => hasil $kerja.
+ */
+function urus_banyak( array $id, string|array $status, callable $kerja ): array {
+	$id = array_unique( $id );
+	// Selalu dari ID terkecil, supaya dua petugas tidak saling menunggu tanpa akhir.
+	sort( $id );
 	// Di luar transaksi, karena pembacaan pertama di dalamnya membekukan apa yang
 	// terlihat, padahal di sana kita butuh data sesudah kuncinya didapat.
-	$awal = ambil( $id );
-	if ( ! $awal ) {
+	$awal = array_combine( $id, array_map( __NAMESPACE__ . '\\ambil', $id ) );
+	if ( in_array( null, $awal, true ) ) {
 		throw new Gagal( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
 	}
 	return Database\transaksi(
-		static function () use ( $awal, $id, $status, $kerja ): mixed {
-			Unit\kunci( (int) $awal->unit_id );
-			$pinjaman = Database\kunci_baris( 'pinjaman', $id, __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
-			if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
-				throw new Gagal( pesan_sudah_diproses() );
+		static function () use ( $awal, $status, $kerja ): array {
+			$unit = array_map( 'intval', array_column( $awal, 'unit_id' ) );
+			sort( $unit );
+			array_walk( $unit, static fn( int $satu ) => Unit\kunci( $satu ) );
+			// Semuanya dikunci dulu, baru ada yang dikerjakan.
+			$terkunci = array();
+			foreach ( $awal as $satu => $semula ) {
+				$terkunci[ $satu ]               = Database\kunci_baris( 'pinjaman', $satu, __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
+				$terkunci[ $satu ]->nomor        = $semula->nomor;
+				$terkunci[ $satu ]->pengajuan_id = $semula->pengajuan_id;
 			}
-			$pinjaman->nomor = $awal->nomor;
-			return $kerja( $pinjaman );
+			$hasil = array();
+			foreach ( $terkunci as $satu => $pinjaman ) {
+				try {
+					if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
+						throw new Gagal( pesan_sudah_diproses() );
+					}
+					$hasil[ $satu ] = $kerja( $pinjaman );
+				} catch ( Gagal $e ) {
+					// Kalau unitnya banyak, petugas perlu tahu yang mana.
+					throw 1 === count( $terkunci ) ? $e : new Gagal( $pinjaman->nomor . ': ' . $e->getMessage(), $e->getCode() );
+				}
+			}
+			return $hasil;
 		}
 	);
 }
@@ -253,6 +304,8 @@ function pastikan_tersedia( object $unit ): void {
 		'tersedia'              => '',
 		'dipinjam', 'terlambat' => pesan_keduluan( $unit->nomor ),
 		/* translators: %s: nomor unit. */
+		'disiapkan'             => sprintf( __( '%s sudah disiapkan untuk pengajuan lain. Pilih unit lain.', 'pikat-pinjam-alat' ), $unit->nomor ),
+		/* translators: %s: nomor unit. */
 		'hilang'                => sprintf( __( '%s tidak bisa diserahkan: unitnya dinyatakan hilang. Kalau sudah ketemu, terima dan periksa dulu.', 'pikat-pinjam-alat' ), $unit->nomor ),
 		/* translators: %s: nomor unit. */
 		'perlu_dicek'           => sprintf( __( '%s belum bisa diserahkan: pinjaman sebelumnya belum selesai diperiksa. Periksa dulu unitnya.', 'pikat-pinjam-alat' ), $unit->nomor ),
@@ -262,6 +315,8 @@ function pastikan_tersedia( object $unit ): void {
 		'salah_tempat'          => sprintf( __( '%1$s belum bisa diserahkan: unitnya masih di %2$s, belum kembali ke tempat asal.', 'pikat-pinjam-alat' ), $unit->nomor, $unit->tempat_sekarang ),
 		/* translators: %s: nomor unit. */
 		'diarsipkan'            => sprintf( __( '%s tidak bisa diserahkan: unitnya sudah diarsipkan.', 'pikat-pinjam-alat' ), $unit->nomor ),
+		/* translators: %s: nomor unit. */
+		default                 => sprintf( __( '%s belum bisa diserahkan: status pinjamannya tidak dikenal. Hubungi admin situs.', 'pikat-pinjam-alat' ), $unit->nomor ),
 	};
 	if ( '' !== $pesan ) {
 		throw new Gagal( $pesan );
@@ -304,7 +359,7 @@ function barang_dibawa( array $milik_unit, array $dibawa ): array {
  * Unit yang masih butuh diurus petugas, yang paling mendesak di atas.
  */
 function yang_diurus(): array {
-	$urutan = array_flip( array( 'terlambat', 'perlu_dicek', 'salah_tempat', 'dipinjam', 'hilang' ) );
+	$urutan = array_flip( array( 'terlambat', 'disiapkan', 'perlu_dicek', 'salah_tempat', 'dipinjam', 'hilang' ) );
 	$hasil  = array();
 	foreach ( Unit\daftar() as $unit ) {
 		$unit->kode = Status\hitung( $unit );
@@ -320,7 +375,7 @@ function yang_diurus(): array {
 /** @return array<string, int> */
 function hitungan( array $daftar ): array {
 	$hasil = array();
-	foreach ( array( 'dipinjam', 'terlambat', 'perlu_dicek', 'salah_tempat', 'hilang' ) as $kode ) {
+	foreach ( array( 'dipinjam', 'terlambat', 'disiapkan', 'perlu_dicek', 'salah_tempat', 'hilang' ) as $kode ) {
 		$hasil[ $kode ] = count( saring( $daftar, $kode ) );
 	}
 	return $hasil;

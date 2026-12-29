@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
 
 const CARA = array( 'whatsapp', 'telepon', 'email', 'langsung' );
 
-/** Semua kecuali dibatalkan, karena pinjaman batal tidak pernah benar-benar terjadi (T-2). */
+/** Yang dibatalkan tidak pernah benar-benar terjadi (T-2), dan yang disiapkan belum dibawa siapa pun. */
 const BISA_DITINDAKLANJUTI = array( 'dipinjam', 'hilang', 'diterima', 'selesai' );
 
 /** @param string $janji Isian datetime-local, boleh kosong. Tidak mengubah tenggat (T-4). */

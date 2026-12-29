@@ -22,11 +22,13 @@ function aktifkan(): void {
  * karena plugin dimatikan sebentar.
  */
 function pasang_role(): void {
+	// Namanya sengaja tidak lewat __(). Migrasi berjalan sebelum bahasa dimuat, dan namanya
+	// tersimpan di database, jadi terjemahannya tidak akan ikut berganti.
 	// Tanpa 'read', petugas tidak bisa masuk ke dashboard.
 	$semua = array(
-		'pikat_petugas'          => array( __( 'Petugas PIKAT', 'pikat-pinjam-alat' ), array( 'read', 'pikat_kelola', 'pikat_pantau' ) ),
-		'pikat_penanggung_jawab' => array( __( 'Penanggung jawab PIKAT', 'pikat-pinjam-alat' ), array( 'read', 'pikat_pantau' ) ),
-		'pikat_peminjam'         => array( __( 'Peminjam PIKAT', 'pikat-pinjam-alat' ), array( 'read', 'pikat_ajukan' ) ),
+		'pikat_petugas'          => array( 'Petugas PIKAT', array( 'read', 'pikat_kelola', 'pikat_pantau' ) ),
+		'pikat_penanggung_jawab' => array( 'Penanggung jawab PIKAT', array( 'read', 'pikat_pantau' ) ),
+		'pikat_peminjam'         => array( 'Peminjam PIKAT', array( 'read', 'pikat_ajukan' ) ),
 	);
 	foreach ( $semua as $role => list( $nama, $kemampuan ) ) {
 		add_role( $role, $nama, array_fill_keys( $kemampuan, true ) );

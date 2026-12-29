@@ -24,15 +24,16 @@ const UNIT_SEKALIGUS = 50;
  */
 const PILIH = 'SELECT u.*, asal.nama AS tempat_asal, sekarang.nama AS tempat_sekarang,
 		p.id AS pinjaman_id, p.status AS status_pinjaman, p.peminjam_nama, p.tenggat, p.diterima_pada,
-		orang.kelompok AS peminjam_kelompok
+		orang.kelompok AS peminjam_kelompok, isi.pengajuan_id
 	FROM %i u
 	LEFT JOIN %i asal ON asal.id = u.tempat_asal_id
 	LEFT JOIN %i sekarang ON sekarang.id = u.tempat_sekarang_id
 	LEFT JOIN %i p ON p.kunci_unit_id = u.id
-	LEFT JOIN %i orang ON orang.id = p.peminjam_id ';
+	LEFT JOIN %i orang ON orang.id = p.peminjam_id
+	LEFT JOIN %i isi ON isi.id = p.pengajuan_isi_id ';
 
 function tabel_pilih(): array {
-	return array_map( 'Pikat\\Database\\tabel', array( 'unit', 'tempat', 'tempat', 'pinjaman', 'peminjam' ) );
+	return array_map( 'Pikat\\Database\\tabel', array( 'unit', 'tempat', 'tempat', 'pinjaman', 'peminjam', 'pengajuan_isi' ) );
 }
 
 function ambil( int $id ): ?object {
