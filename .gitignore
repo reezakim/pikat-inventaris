@@ -1,6 +1,10 @@
 # Rahasia: password dan kunci tidak boleh masuk riwayat Git
 .env
 
+# Cadangan database memuat data peminjam asli, dan repo ini publik
+cadangan/
+*.sql
+
 # Setelan editor dan sistem operasi, berbeda di tiap komputer
 .vscode/
 .idea/

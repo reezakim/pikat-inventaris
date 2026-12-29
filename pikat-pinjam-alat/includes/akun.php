@@ -177,3 +177,30 @@ function alihkan_dari_dashboard(): void {
 function bilah_admin( bool $tampil ): bool {
 	return $tampil && ! hanya_peminjam();
 }
+
+/** Akun yang ada hanya untuk memakai PIKAT, bukan untuk menulis di situs. */
+function hanya_pikat( \WP_User $user ): bool {
+	$milik = array_filter( array( 'pikat_kelola', 'pikat_pantau', 'pikat_ajukan' ), static fn( $izin ) => $user->has_cap( $izin ) );
+	return $milik && ! $user->has_cap( 'edit_posts' );
+}
+
+/**
+ * WordPress menampilkan nama lengkap siapa pun di /author/<nama pengguna>/, walaupun
+ * orangnya tidak pernah menulis, dan nama pengguna peminjam sering diambil dari NIM.
+ *
+ * Penulis yang tidak ada ikut dijawab di sini. Di feed dan pencarian, WordPress
+ * menjawabnya 200, dan bedanya akan memberi tahu bahwa akun yang 404 itu ada.
+ */
+function sembunyikan_arsip( bool $sudah, \WP_Query $kueri ): bool {
+	if ( ! $kueri->is_author() ) {
+		return $sudah;
+	}
+	$penulis = $kueri->get_queried_object();
+	if ( $penulis instanceof \WP_User && ! hanya_pikat( $penulis ) ) {
+		return $sudah;
+	}
+	$kueri->set_404();
+	status_header( 404 );
+	nocache_headers();
+	return true;
+}

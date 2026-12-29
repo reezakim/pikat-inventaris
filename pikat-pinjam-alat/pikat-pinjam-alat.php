@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       PIKAT Pinjam Alat
  * Description:       Mencatat siapa membawa alat apa, kembali di mana, dan kelengkapannya masih utuh atau tidak.
- * Version:           0.10.0
+ * Version:           0.10.1
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * License:           GPLv2 or later
@@ -14,7 +14,7 @@ namespace Pikat;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIKAT_VERSI', '0.10.0' );
+define( 'PIKAT_VERSI', '0.10.1' );
 define( 'PIKAT_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/gagal.php';
@@ -50,6 +50,7 @@ add_action( 'admin_init', __NAMESPACE__ . '\\Akun\\alihkan_dari_dashboard' );
 add_action( 'admin_page_access_denied', __NAMESPACE__ . '\\Akun\\alihkan_dari_dashboard' );
 add_filter( 'show_admin_bar', __NAMESPACE__ . '\\Akun\\bilah_admin' );
 add_action( 'deleted_user', __NAMESPACE__ . '\\Akun\\lepas' );
+add_filter( 'pre_handle_404', __NAMESPACE__ . '\\Akun\\sembunyikan_arsip', 10, 2 );
 
 if ( is_admin() ) {
 	Halaman\muat_kode_halaman();

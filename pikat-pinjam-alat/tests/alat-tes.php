@@ -146,9 +146,10 @@ function dengan_media( callable $kerja ): void {
  */
 function dengan_akun( callable $kerja, bool $email_sampai = true ): void {
 	global $wpdb;
-	$asli  = array( 'users' => $wpdb->users, 'usermeta' => $wpdb->usermeta );
-	$surat = array();
-	$pos   = static function ( $batal, array $isi ) use ( &$surat, $email_sampai ): bool {
+	$asli         = array( 'users' => $wpdb->users, 'usermeta' => $wpdb->usermeta );
+	$surat        = array();
+	$jumlah_tetap = static fn( $baru, $lama ) => $lama;
+	$pos          = static function ( $batal, array $isi ) use ( &$surat, $email_sampai ): bool {
 		$surat[] = $isi;
 		if ( ! $email_sampai ) {
 			do_action( 'wp_mail_failed', new \WP_Error( 'wp_mail_failed', 'tiruan' ) );
@@ -166,9 +167,12 @@ function dengan_akun( callable $kerja, bool $email_sampai = true ): void {
 		// Jauh dari nomor akun asli, supaya tidak tertukar dengan petugas yang sedang dipakai tes.
 		$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i AUTO_INCREMENT = 5000', $wpdb->users ) );
 		add_filter( 'pre_wp_mail', $pos, 10, 2 );
+		// WordPress menyimpan jumlah akun di tabel opsi, yang tidak ikut dialihkan.
+		add_filter( 'pre_update_option_user_count', $jumlah_tetap, 10, 2 );
 		wp_cache_flush();
 		$kerja( $surat );
 	} finally {
+		remove_filter( 'pre_update_option_user_count', $jumlah_tetap, 10 );
 		remove_filter( 'pre_wp_mail', $pos, 10 );
 		foreach ( $asli as $nama => $tabel ) {
 			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->$nama ) );
@@ -258,6 +262,8 @@ function putus_sebelum( string $potongan, callable $kerja ): int {
 		// WordPress mematikan peringatan sebelum wp_die(). Tes berikutnya butuh koneksi yang hidup.
 		error_reporting( $lapor );
 		$wpdb->check_connection( false );
+		// Galat yang tersimpan membuat tes lain mati belakangan dengan pesan koneksi putus.
+		$wpdb->error = null;
 	}
 }
 
