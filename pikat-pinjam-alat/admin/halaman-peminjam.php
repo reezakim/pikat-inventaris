@@ -8,6 +8,7 @@ namespace Pikat\Admin;
 use Pikat\Akun;
 use Pikat\Penahanan;
 use Pikat\Peminjam;
+use Pikat\Pendaftaran;
 use Pikat\Status;
 use Pikat\Waktu;
 
@@ -27,9 +28,29 @@ function halaman_peminjam(): void {
 		case 'arsipkan':
 			tampilkan_arsip_peminjam( angka_alamat( 'id' ) );
 			break;
+		case 'periksa-daftar':
+			tampilkan_periksa_pendaftaran( angka_alamat( 'id' ) );
+			break;
+		case 'hapus-daftar':
+			tampilkan_hapus_pendaftaran( id_alamat( 'pilih' ) );
+			break;
 		default:
-			tampilkan_daftar_peminjam();
+			if ( 'menunggu' === kata_alamat( 'saring' ) ) {
+				tampilkan_daftar_menunggu();
+			} else {
+				tampilkan_daftar_peminjam();
+			}
 	}
+}
+
+function saringan_peminjam( string $terpilih ): void {
+	$pilihan = array(
+		''         => __( 'Aktif', 'pikat-pinjam-alat' ),
+		'arsip'    => __( 'Arsip', 'pikat-pinjam-alat' ),
+		/* translators: %d: jumlah pendaftaran. */
+		'menunggu' => sprintf( __( 'Menunggu diterima (%d)', 'pikat-pinjam-alat' ), Pendaftaran\jumlah_menunggu() ),
+	);
+	tampilkan_saringan( 'peminjam', $pilihan, $terpilih );
 }
 
 function tampilkan_daftar_peminjam(): void {
@@ -46,7 +67,7 @@ function tampilkan_daftar_peminjam(): void {
 		<?php
 		tampilkan_pesan();
 		echo '<div class="pikat-alat">';
-		tampilkan_saringan( 'peminjam', array( '' => __( 'Aktif', 'pikat-pinjam-alat' ), 'arsip' => __( 'Arsip', 'pikat-pinjam-alat' ) ), $arsip ? 'arsip' : '' );
+		saringan_peminjam( $arsip ? 'arsip' : '' );
 		kotak_cari( 'peminjam', $arsip ? 'arsip' : '', $cari, __( 'Nama, identitas, atau kelompok', 'pikat-pinjam-alat' ) );
 		echo '</div>';
 		?>

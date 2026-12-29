@@ -210,9 +210,7 @@ tes( 'Email percobaan ke email admin sendiri, dan tidak pernah bilang berhasil t
 	Surat::$lempar = new \RuntimeException( 'rahasia@contoh.test' );
 	$hasil         = kirim_form( 'pikat_email_percobaan', array() );
 	sama( array( 'error', false ), array( $hasil['jenis'], str_contains( $hasil['teks'], 'rahasia' ) ) );
-	$_REQUEST['_wpnonce'] = 'salah';
-	sama( 403, sebagai( 'pikat_petugas', fn() => kode_penolakan( Admin\daftar_aksi()['pikat_email_percobaan'] ) ) );
-	unset( $_REQUEST['_wpnonce'] );
+	sama( 403, kode_untuk( 'pikat_petugas', 'pikat_email_percobaan' ) );
 } );
 
 tes( 'Pengaturan email disimpan, dan halamannya menjelaskan N-4', function () {

@@ -644,6 +644,17 @@ main.pikat-dalam:has(.pikat-keranjang) {
 	font-weight: 600;
 }
 
+/* Dua data atau lebih yang dibandingkan petugas. */
+.pikat-sanding {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+	gap: 0 32px;
+}
+
+.pikat-sanding .pikat-rincian > div {
+	grid-template-columns: 100px minmax(0, 1fr);
+}
+
 /* Form */
 .pikat-form {
 	display: grid;

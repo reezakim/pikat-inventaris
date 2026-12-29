@@ -205,7 +205,5 @@ tes( 'Setelah form diproses, petugas kembali ke halaman situs', function () {
 } );
 
 tes( 'Hanya administrator yang bisa membuat halaman PIKAT', function () {
-	$_REQUEST['_wpnonce'] = 'salah';
-	sama( 403, sebagai( 'pikat_petugas', fn() => kode_penolakan( Admin\daftar_aksi()['pikat_buat_halaman'] ) ) );
-	unset( $_REQUEST['_wpnonce'] );
+	sama( 403, kode_untuk( 'pikat_petugas', 'pikat_buat_halaman' ) );
 } );

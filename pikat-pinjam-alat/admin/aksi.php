@@ -16,6 +16,7 @@ use Pikat\Jenis;
 use Pikat\Kategori;
 use Pikat\Penahanan;
 use Pikat\Peminjam;
+use Pikat\Pendaftaran;
 use Pikat\Penerimaan;
 use Pikat\Pengajuan;
 use Pikat\Pengaturan;
@@ -52,6 +53,11 @@ function daftar_aksi(): array {
 		'pikat_pulihkan_peminjam'  => __NAMESPACE__ . '\\tangani_pulihkan_peminjam',
 		'pikat_buat_akun'          => __NAMESPACE__ . '\\tangani_buat_akun',
 		'pikat_hubungkan_akun'     => __NAMESPACE__ . '\\tangani_hubungkan_akun',
+		'pikat_pilih_daftar'       => __NAMESPACE__ . '\\tangani_pilih_daftar',
+		'pikat_terima_daftar'      => __NAMESPACE__ . '\\tangani_terima_daftar',
+		'pikat_tolak_daftar'       => __NAMESPACE__ . '\\tangani_tolak_daftar',
+		'pikat_hapus_daftar'       => __NAMESPACE__ . '\\tangani_hapus_daftar',
+		'pikat_ganti_kode_daftar'  => __NAMESPACE__ . '\\tangani_ganti_kode_daftar',
 		'pikat_serahkan'           => __NAMESPACE__ . '\\tangani_serahkan',
 		'pikat_setujui'            => __NAMESPACE__ . '\\tangani_setujui',
 		'pikat_tolak'              => __NAMESPACE__ . '\\tangani_tolak',
@@ -782,6 +788,155 @@ function tangani_hubungkan_akun(): void {
 		$halaman,
 		$halaman,
 		$isian
+	);
+}
+
+function alamat_menunggu(): string {
+	return alamat( 'peminjam', array( 'saring' => 'menunggu' ) );
+}
+
+function alamat_periksa_daftar( int $id ): string {
+	return alamat( 'peminjam', array( 'tampil' => 'periksa-daftar', 'id' => $id ) );
+}
+
+/** @return string|array Pesan berhasil, atau peringatan() kalau emailnya tidak bisa dipasang. */
+function pesan_diterima( object $baris, bool $terpasang ): string|array {
+	/* translators: %s: nama pendaftar. */
+	$pesan = sprintf( __( '%s diterima dan sudah bisa mengajukan.', 'pikat-pinjam-alat' ), $baris->nama );
+	return $terpasang || null === $baris->email
+		? $pesan
+		: peringatan( $pesan . ' ' . __( 'Emailnya dipakai akun lain, jadi tidak dipasang ke akunnya dan Lupa kata sandi tidak bisa dipakai.', 'pikat-pinjam-alat' ) );
+}
+
+/** Satu form untuk seluruh daftar: tombol di barisnya, atau tombol untuk semua yang dicentang. */
+function tangani_pilih_daftar(): void {
+	pastikan_boleh( 'pikat_pilih_daftar' );
+	$satu  = kiriman_angka( 'satu' );
+	$kerja = kiriman_teks( 'kerja' );
+	$pilih = daftar_id( kiriman_daftar( 'pilih' ) );
+
+	if ( $satu ) {
+		selesaikan(
+			'pikat_pilih_daftar',
+			static function () use ( $satu ): string|array {
+				$baris = Pendaftaran\ambil( $satu );
+				return pesan_diterima( $baris ?? (object) array(), Pendaftaran\terima_bersih( $satu ) );
+			},
+			alamat_menunggu(),
+			alamat_periksa_daftar( $satu )
+		);
+	}
+	if ( 'hapus' === $kerja && $pilih && count( $pilih ) <= Pendaftaran\MAKS_SEKALIGUS ) {
+		// Belum ada yang dihapus. Halaman berikutnya bertanya dulu.
+		wp_safe_redirect( alamat( 'peminjam', array( 'tampil' => 'hapus-daftar', 'pilih' => $pilih ) ) );
+		exit;
+	}
+	selesaikan(
+		'pikat_pilih_daftar',
+		static function () use ( $kerja, $pilih ): string|array {
+			Pendaftaran\periksa_pilihan( $pilih );
+			if ( 'terima' !== $kerja ) {
+				throw new Gagal( __( 'Pilih Terima atau Hapus.', 'pikat-pinjam-alat' ) );
+			}
+			return pesan_terima_banyak( Pendaftaran\terima_banyak( $pilih ) );
+		},
+		alamat_menunggu(),
+		alamat_menunggu()
+	);
+}
+
+/** Misalnya "38 diterima, 2 perlu diperiksa." */
+function pesan_terima_banyak( array $hasil ): string|array {
+	/* translators: %d: jumlah orang. */
+	$bagian = array( sprintf( __( '%d diterima', 'pikat-pinjam-alat' ), $hasil['diterima'] ) );
+	if ( $hasil['periksa'] ) {
+		/* translators: %d: jumlah orang. */
+		$bagian[] = sprintf( __( '%d perlu diperiksa', 'pikat-pinjam-alat' ), $hasil['periksa'] );
+	}
+	if ( $hasil['diurus'] ) {
+		/* translators: %d: jumlah orang. */
+		$bagian[] = sprintf( __( '%d sudah diurus petugas lain', 'pikat-pinjam-alat' ), $hasil['diurus'] );
+	}
+	$pesan = implode( ', ', $bagian ) . '.';
+	if ( $hasil['tanpa_email'] ) {
+		/* translators: %d: jumlah orang. */
+		$pesan .= ' ' . sprintf( __( 'Email %d orang dipakai akun lain, jadi tidak dipasang dan Lupa kata sandi tidak bisa mereka pakai.', 'pikat-pinjam-alat' ), $hasil['tanpa_email'] );
+	}
+	return $hasil['periksa'] || $hasil['diurus'] || $hasil['tanpa_email'] ? peringatan( $pesan ) : $pesan;
+}
+
+function tangani_terima_daftar(): void {
+	pastikan_boleh( 'pikat_terima_daftar' );
+	$id    = kiriman_angka( 'id' );
+	$orang = kiriman_teks( 'orang' );
+
+	selesaikan(
+		'pikat_terima_daftar',
+		static function () use ( $id, $orang ): string|array {
+			$baris = Pendaftaran\ambil( $id );
+			if ( ! $baris ) {
+				throw new Gagal( Pendaftaran\pesan_sudah_diurus() );
+			}
+			// 0 berarti orang baru, jadi isian yang kosong tidak boleh diam-diam dianggap 0.
+			if ( 'baru' !== $orang && ! angka( $orang ) ) {
+				throw new Gagal( __( 'Pilih dulu: orang baru, atau orang yang sudah tercatat.', 'pikat-pinjam-alat' ) );
+			}
+			return pesan_diterima( $baris, Pendaftaran\terima( $id, 'baru' === $orang ? 0 : angka( $orang ) ) );
+		},
+		alamat_menunggu(),
+		alamat_periksa_daftar( $id )
+	);
+}
+
+function tangani_tolak_daftar(): void {
+	pastikan_boleh( 'pikat_tolak_daftar' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'alasan' => kiriman_teks( 'alasan' ) );
+
+	selesaikan(
+		'pikat_tolak_daftar',
+		static function () use ( $id, $isian ): string {
+			Pendaftaran\tolak( $id, $isian['alasan'] );
+			return __( 'Pendaftaran ditolak. Orangnya bisa membaca alasannya, lalu memperbaiki dan mengirim lagi.', 'pikat-pinjam-alat' );
+		},
+		alamat_menunggu(),
+		alamat_periksa_daftar( $id ),
+		$isian
+	);
+}
+
+function tangani_hapus_daftar(): void {
+	pastikan_boleh( 'pikat_hapus_daftar' );
+	$pilih = daftar_id( kiriman_daftar( 'pilih' ) );
+
+	selesaikan(
+		'pikat_hapus_daftar',
+		static function () use ( $pilih ): string|array {
+			$hasil = Pendaftaran\hapus_banyak( $pilih );
+			/* translators: %d: jumlah pendaftaran. */
+			$pesan = sprintf( __( '%d pendaftaran dihapus beserta akunnya.', 'pikat-pinjam-alat' ), $hasil['dihapus'] );
+			if ( ! $hasil['gagal'] ) {
+				return $pesan;
+			}
+			/* translators: 1: jumlah pendaftaran, 2: sebabnya. */
+			return peringatan( $pesan . ' ' . sprintf( __( '%1$d tidak dihapus: %2$s', 'pikat-pinjam-alat' ), count( $hasil['gagal'] ), implode( ' ', array_unique( $hasil['gagal'] ) ) ) );
+		},
+		alamat_menunggu(),
+		alamat_menunggu()
+	);
+}
+
+function tangani_ganti_kode_daftar(): void {
+	pastikan_boleh( 'pikat_ganti_kode_daftar' );
+
+	selesaikan(
+		'pikat_ganti_kode_daftar',
+		static function (): string {
+			Pendaftaran\ganti_kode();
+			return __( 'Tautan baru dibuat. Tautan yang lama sudah tidak berlaku.', 'pikat-pinjam-alat' );
+		},
+		alamat_menunggu(),
+		alamat_menunggu()
 	);
 }
 

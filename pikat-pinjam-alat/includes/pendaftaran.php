@@ -25,9 +25,11 @@ const OPSI_KODE  = 'pikat_kode_daftar';
 /** Tanpa 0, O, 1, I, dan l, supaya kodenya masih bisa disalin dari papan tulis. */
 const HURUF_KODE = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-const MAKS_MENUNGGU = 200;
-const MIN_SANDI     = 8;
-const MAKS_SANDI    = 200;
+const MAKS_MENUNGGU  = 200;
+const MAKS_SEKALIGUS = 50;
+const MAKS_ALASAN    = 255;
+const MIN_SANDI      = 8;
+const MAKS_SANDI     = 200;
 
 /** Data diri yang diisi pendaftar. Role dan golongan sengaja tidak ada (P-4). */
 const DATA_DIRI = array( 'nama', 'identitas', 'kelompok', 'whatsapp', 'email' );
@@ -73,6 +75,92 @@ function milik( int $user_id ): ?object {
 /** Milik orang yang sedang login. Null juga berarti sudah diterima. */
 function milik_sekarang(): ?object {
 	return is_user_logged_in() && ! Akun\peminjam_sekarang() ? milik( get_current_user_id() ) : null;
+}
+
+/**
+ * Yang menunggu, beserta tanda yang dipakai masalah(). Tandanya dihitung sekali jalan di
+ * database, supaya 200 baris tidak menjalankan ratusan kueri.
+ *
+ * @param int $id 0 untuk semuanya.
+ */
+function menunggu( int $id = 0 ): array {
+	global $wpdb;
+	return $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT d.*, o.id AS pemilik_id, o.nama AS pemilik_nama, o.kelompok AS pemilik_kelompok,
+				o.user_id AS pemilik_akun, o.diarsipkan_pada AS pemilik_arsip,
+				EXISTS ( SELECT 1 FROM %i c WHERE c.nama = d.nama AND c.identitas IS NULL AND c.user_id IS NULL AND c.diarsipkan_pada IS NULL ) AS ada_senama,
+				( SELECT COUNT(*) FROM %i k WHERE k.identitas = d.identitas AND k.status = 'menunggu' AND k.id <> d.id ) AS kembar
+			FROM %i d LEFT JOIN %i o ON o.identitas = d.identitas
+			WHERE d.status = 'menunggu' AND ( 0 = %d OR d.id = %d )
+			ORDER BY d.dibuat_pada, d.id",
+			Database\tabel( 'peminjam' ),
+			Database\tabel( 'pendaftaran' ),
+			Database\tabel( 'pendaftaran' ),
+			Database\tabel( 'peminjam' ),
+			$id,
+			$id
+		)
+	);
+}
+
+/** Null kalau sudah diurus. */
+function rincian( int $id ): ?object {
+	return $id ? menunggu( $id )[0] ?? null : null;
+}
+
+/** Pemilik identitasnya ada, tapi tidak bisa dihubungkan: sudah punya akun atau di arsip. */
+function terhalang( object $baris ): bool {
+	return null !== $baris->pemilik_id && ( null !== $baris->pemilik_akun || null !== $baris->pemilik_arsip );
+}
+
+/** Kenapa petugas harus memeriksanya dulu (P-6). Kosong berarti bisa langsung diterima. */
+function masalah( object $baris ): string {
+	if ( null !== $baris->pemilik_id ) {
+		$pemilik = Peminjam\sebutan( $baris->pemilik_nama, $baris->pemilik_kelompok );
+		if ( null !== $baris->pemilik_arsip ) {
+			/* translators: %s: nama peminjam. */
+			return sprintf( __( 'Identitasnya milik %s di Arsip.', 'pikat-pinjam-alat' ), $pemilik );
+		}
+		return null !== $baris->pemilik_akun
+			/* translators: %s: nama peminjam. */
+			? sprintf( __( 'Identitasnya milik %s, yang sudah punya akun.', 'pikat-pinjam-alat' ), $pemilik )
+			/* translators: %s: nama peminjam. */
+			: sprintf( __( 'Identitasnya sama dengan %s yang sudah tercatat.', 'pikat-pinjam-alat' ), $pemilik );
+	}
+	if ( (int) $baris->kembar ) {
+		return __( 'Ada pendaftaran lain dengan identitas yang sama.', 'pikat-pinjam-alat' );
+	}
+	return (int) $baris->ada_senama ? __( 'Namanya sama dengan peminjam yang sudah tercatat tanpa identitas.', 'pikat-pinjam-alat' ) : '';
+}
+
+/** Pendaftaran lain yang memakai identitas yang sama. */
+function kembaran( object $baris ): array {
+	global $wpdb;
+	return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE identitas = %s AND status = 'menunggu' AND id <> %d ORDER BY id", Database\tabel( 'pendaftaran' ), $baris->identitas, $baris->id ) );
+}
+
+/**
+ * Peminjam tercatat yang mungkin orang yang sama (P-7). Nama yang sama dengan identitas
+ * berbeda berarti orang lain, jadi tidak ikut.
+ */
+function calon( object $pendaftaran, int $id = 0, bool $kunci = false ): array {
+	global $wpdb;
+	return $wpdb->get_results(
+		$wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- hanya kata kunci tetap.
+			'SELECT * FROM %i
+			WHERE user_id IS NULL AND diarsipkan_pada IS NULL
+				AND ( identitas = %s OR ( nama = %s AND identitas IS NULL ) )
+				AND ( 0 = %d OR id = %d )
+			ORDER BY id' . ( $kunci ? ' FOR UPDATE' : '' ),
+			Database\tabel( 'peminjam' ),
+			$pendaftaran->identitas,
+			$pendaftaran->nama,
+			$id,
+			$id
+		)
+	);
 }
 
 function jumlah_menunggu(): int {
@@ -162,6 +250,205 @@ function perbaiki( int $user_id, array $isian ): void {
 	Email\pendaftaran_baru( (int) $milik->id );
 }
 
+function pesan_sudah_diurus(): string {
+	return __( 'Pendaftaran ini sudah diurus. Lihat keadaan terbarunya di bawah.', 'pikat-pinjam-alat' );
+}
+
+/** Dipanggil di dalam transaksi, dan selalu sebelum mengunci peminjam. */
+function kunci_menunggu( int $id ): object {
+	$baris = Database\kunci_baris( 'pendaftaran', $id, pesan_sudah_diurus() );
+	if ( 'menunggu' !== $baris->status ) {
+		throw new Gagal( pesan_sudah_diurus() );
+	}
+	return $baris;
+}
+
+/**
+ * Admin bisa saja sudah menjadikan akunnya petugas selagi pendaftarannya menunggu. Tanpa
+ * pengecekan ini, Hapus bisa menghapus akun petugas.
+ *
+ * @return \WP_User|null Null kalau akunnya sudah tidak ada.
+ */
+function akun_pendaftar( object $baris ): ?\WP_User {
+	$user = get_userdata( (int) $baris->user_id );
+	if ( $user && ! Akun\murni_peminjam( $user ) ) {
+		/* translators: %s: nama pengguna. */
+		throw new Gagal( sprintf( __( 'Akun %s punya izin lain di situs ini, jadi tidak bisa diurus dari sini. Minta admin situs.', 'pikat-pinjam-alat' ), $user->user_login ) );
+	}
+	return $user ? $user : null;
+}
+
+/**
+ * @param int $peminjam_id 0 untuk orang baru, atau ID dari calon().
+ * @return bool true kalau emailnya juga terpasang ke akunnya.
+ */
+function terima( int $id, int $peminjam_id = 0 ): bool {
+	return sesudah_diterima( simpan_terima( $id, $peminjam_id ) );
+}
+
+/** Tombol Terima di daftar, tanpa membuka halaman Periksa. */
+function terima_bersih( int $id ): bool {
+	$baris = rincian( $id );
+	if ( ! $baris ) {
+		throw new Gagal( pesan_sudah_diurus() );
+	}
+	if ( '' !== masalah( $baris ) ) {
+		throw new Gagal( masalah( $baris ) . ' ' . __( 'Periksa dulu sebelum diterima.', 'pikat-pinjam-alat' ) );
+	}
+	return terima( $id );
+}
+
+/**
+ * Setiap orang transaksinya sendiri, jadi satu yang gagal tidak membatalkan yang lain.
+ *
+ * @param int[] $semua ID pendaftaran.
+ * @return array{diterima: int, periksa: int, diurus: int, tanpa_email: int}
+ */
+function terima_banyak( array $semua ): array {
+	$hasil    = array( 'diterima' => 0, 'periksa' => 0, 'diurus' => 0, 'tanpa_email' => 0 );
+	$diterima = array();
+	foreach ( periksa_pilihan( $semua ) as $id ) {
+		$baris = rincian( $id );
+		if ( ! $baris ) {
+			++$hasil['diurus'];
+			continue;
+		}
+		if ( '' !== masalah( $baris ) ) {
+			++$hasil['periksa'];
+			continue;
+		}
+		try {
+			$diterima[] = simpan_terima( $id, 0 );
+			++$hasil['diterima'];
+		} catch ( Gagal $e ) {
+			++$hasil['periksa'];
+		}
+	}
+	// Emailnya paling akhir. Server email yang lambat tidak boleh memutus penyimpanan di tengah jalan.
+	foreach ( $diterima as $baris ) {
+		$terpasang             = sesudah_diterima( $baris );
+		$hasil['tanpa_email'] += (int) ( ! $terpasang && null !== $baris->email );
+	}
+	return $hasil;
+}
+
+/** @return int[] */
+function periksa_pilihan( array $semua ): array {
+	if ( ! $semua ) {
+		throw new Gagal( __( 'Centang dulu pendaftaran yang mau diurus.', 'pikat-pinjam-alat' ) );
+	}
+	if ( count( $semua ) > MAKS_SEKALIGUS ) {
+		/* translators: %d: jumlah paling banyak. */
+		throw new Gagal( sprintf( __( 'Paling banyak %d pendaftaran sekaligus.', 'pikat-pinjam-alat' ), MAKS_SEKALIGUS ) );
+	}
+	return $semua;
+}
+
+/** @return object Baris pendaftarannya, yang sesudah ini sudah tidak ada di tabel. */
+function simpan_terima( int $id, int $peminjam_id ): object {
+	return Database\transaksi(
+		static function () use ( $id, $peminjam_id ): object {
+			$baris = kunci_menunggu( $id );
+			if ( ! akun_pendaftar( $baris ) ) {
+				throw new Gagal( __( 'Akunnya sudah tidak ada. Hapus saja pendaftaran ini.', 'pikat-pinjam-alat' ) );
+			}
+			$orang = $peminjam_id ? hubungkan( $baris, $peminjam_id ) : jadikan_peminjam( $baris );
+			// Dihapus, supaya data pribadinya tidak tersimpan di dua tempat.
+			Database\hapus( 'pendaftaran', array( 'id' => $id ) );
+			Database\catat( 'terima_daftar', 'pendaftaran', $id, array( 'user_id' => (int) $baris->user_id, 'peminjam_id' => $orang ) );
+			return $baris;
+		}
+	);
+}
+
+/** @return int ID peminjam. */
+function jadikan_peminjam( object $baris ): int {
+	$pemilik = Peminjam\pemilik_identitas( $baris->identitas );
+	if ( $pemilik && null === $pemilik->diarsipkan_pada && null !== $pemilik->user_id ) {
+		/* translators: %s: nama peminjam. */
+		throw new Gagal( sprintf( __( 'Identitasnya milik %s, yang sudah punya akun. Mungkin orangnya lupa kata sandi. Buka datanya, bukan menerima akun kedua.', 'pikat-pinjam-alat' ), Peminjam\sebutan( $pemilik->nama, $pemilik->kelompok ) ) );
+	}
+	$data = array_intersect_key( (array) $baris, array_flip( DATA_DIRI ) );
+	return (int) Peminjam\simpan_baru( $data + array( 'golongan' => Peminjam\GOLONGAN[0], 'user_id' => (int) $baris->user_id ) )->id;
+}
+
+/** Yang sudah dicatat petugas tidak ditimpa. Hanya isian yang kosong yang dilengkapi (P-7). */
+function hubungkan( object $baris, int $peminjam_id ): int {
+	// Dicek lagi setelah terkunci, karena ID-nya datang dari form dan datanya bisa baru saja berubah.
+	$orang = calon( $baris, $peminjam_id, true )[0] ?? null;
+	if ( ! $orang ) {
+		throw new Gagal( __( 'Data yang dipilih bukan pilihan untuk pendaftaran ini, mungkin baru saja berubah. Periksa lagi.', 'pikat-pinjam-alat' ) );
+	}
+	$isi = array( 'user_id' => (int) $baris->user_id );
+	foreach ( DATA_DIRI as $kunci ) {
+		if ( '' === (string) $orang->$kunci && null !== $baris->$kunci ) {
+			$isi[ $kunci ] = $baris->$kunci;
+		}
+	}
+	Database\perbarui( 'peminjam', $isi, array( 'id' => $orang->id ), Peminjam\pesan_identitas_ganda( $baris->identitas ) );
+	return (int) $orang->id;
+}
+
+function sesudah_diterima( object $baris ): bool {
+	$terpasang = null !== $baris->email && Akun\pasang_email( (int) $baris->user_id, $baris->email );
+	Email\pendaftaran_diterima( $baris );
+	return $terpasang;
+}
+
+function tolak( int $id, string $alasan ): void {
+	$alasan = Teks\wajib( $alasan, __( 'Alasan', 'pikat-pinjam-alat' ), MAKS_ALASAN );
+	$baris  = Database\transaksi(
+		static function () use ( $id, $alasan ): object {
+			$baris = kunci_menunggu( $id );
+			$putus = array(
+				'status'       => 'ditolak',
+				'alasan'       => $alasan,
+				'diputus_pada' => Waktu\sekarang(),
+				'diputus_oleh' => get_current_user_id(),
+			);
+			Database\perbarui( 'pendaftaran', $putus, array( 'id' => $id ) );
+			Database\catat( 'tolak_daftar', 'pendaftaran', $id, array( 'user_id' => (int) $baris->user_id ) );
+			return (object) ( $putus + (array) $baris );
+		}
+	);
+	Email\pendaftaran_ditolak( $baris );
+}
+
+/** Untuk pendaftaran palsu. Akunnya ikut dihapus, jadi nama penggunanya bisa dipakai lagi. */
+function hapus( int $id ): void {
+	// Di luar dashboard, WordPress tidak memuat wp_delete_user().
+	require_once ABSPATH . 'wp-admin/includes/user.php';
+	Database\transaksi(
+		static function () use ( $id ): void {
+			$baris = kunci_menunggu( $id );
+			$user  = akun_pendaftar( $baris );
+			Database\hapus( 'pendaftaran', array( 'id' => $id ) );
+			Database\catat( 'hapus_daftar', 'pendaftaran', $id, array( 'user_id' => (int) $baris->user_id ) );
+			// Paling akhir, karena plugin lain bisa ikut bereaksi dan itu tidak bisa dibatalkan.
+			if ( $user && ! wp_delete_user( $user->ID ) ) {
+				throw new Gagal( __( 'Akunnya belum bisa dihapus. Coba lagi, atau minta admin situs.', 'pikat-pinjam-alat' ) );
+			}
+		}
+	);
+}
+
+/**
+ * @param int[] $semua ID pendaftaran.
+ * @return array{dihapus: int, gagal: string[]} gagal berisi pesan untuk setiap yang tidak terhapus.
+ */
+function hapus_banyak( array $semua ): array {
+	$hasil = array( 'dihapus' => 0, 'gagal' => array() );
+	foreach ( periksa_pilihan( $semua ) as $id ) {
+		try {
+			hapus( $id );
+			++$hasil['dihapus'];
+		} catch ( Gagal $e ) {
+			$hasil['gagal'][] = $e->getMessage();
+		}
+	}
+	return $hasil;
+}
+
 /** Dipanggil saat akunnya dihubungkan atau dihapus admin, supaya barisnya tidak menggantung. */
 function buang_milik( int $user_id ): void {
 	Database\hapus( 'pendaftaran', array( 'user_id' => $user_id ) );
@@ -203,7 +490,7 @@ function sandi_sah( string $sandi, string $lagi, array $terlarang ): string {
 	}
 	Teks\batasi( $asli, __( 'Kata sandi', 'pikat-pinjam-alat' ), MAKS_SANDI );
 	if ( trim( $lagi ) !== $sandi ) {
-		throw new Gagal( __( 'Kedua kata sandinya tidak sama. Ketik ulang.', 'pikat-pinjam-alat' ) );
+		throw new Gagal( __( 'Kedua kata sandinya tidak sama.', 'pikat-pinjam-alat' ) );
 	}
 	if ( in_array( mb_strtolower( $asli ), array_map( 'mb_strtolower', $terlarang ), true ) ) {
 		throw new Gagal( __( 'Kata sandi tidak boleh sama dengan nama pengguna atau identitasmu.', 'pikat-pinjam-alat' ) );

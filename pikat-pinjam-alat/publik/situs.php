@@ -37,6 +37,7 @@ function daftar_bagian(): array {
 			'judul' => __( 'Peminjam', 'pikat-pinjam-alat' ),
 			'izin'  => 'pikat_kelola',
 			'isi'   => 'Pikat\\Admin\\halaman_peminjam',
+			'angka' => 'Pikat\\Pendaftaran\\jumlah_menunggu',
 		),
 		'tempat'   => array(
 			'judul' => __( 'Tempat', 'pikat-pinjam-alat' ),

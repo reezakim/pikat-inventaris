@@ -136,9 +136,7 @@ tes( 'O-7 menghubungkan akun yang sudah ada hanya untuk yang boleh mengubah akun
 	dengan_akun( function () {
 		$akun  = wp_insert_user( array( 'user_login' => 'contohlama', 'user_pass' => 'x', 'user_email' => 'lama@contoh.test', 'role' => 'subscriber' ) );
 		$orang = peminjam_baru( array( 'nama' => 'Contoh Lama' ) );
-		$_REQUEST['_wpnonce'] = 'salah';
-		sama( 403, sebagai( 'pikat_petugas', fn() => kode_penolakan( Admin\daftar_aksi()['pikat_hubungkan_akun'] ) ) );
-		unset( $_REQUEST['_wpnonce'] );
+		sama( 403, kode_untuk( 'pikat_petugas', 'pikat_hubungkan_akun' ) );
 		sama( false, str_contains( sebagai( 'pikat_petugas', fn() => halaman_peminjam_satu( $orang ) ), 'pikat_hubungkan_akun' ) );
 		sama( true, str_contains( halaman_peminjam_satu( $orang ), 'pikat_hubungkan_akun' ) );
 
@@ -239,9 +237,7 @@ tes( 'Pengaturan batas per jenis hanya untuk admin, bawaannya 5', function () {
 		sama( 'error', kirim_form( 'pikat_simpan_pengaturan', isian_pengaturan( array( 'batas_per_jenis' => $salah ) ) )['jenis'], $salah );
 	}
 	sama( 3, Pengaturan\batas_per_jenis() );
-	$_REQUEST['_wpnonce'] = 'salah';
-	sama( 403, sebagai( 'pikat_petugas', fn() => kode_penolakan( Admin\daftar_aksi()['pikat_simpan_pengaturan'] ) ) );
-	unset( $_REQUEST['_wpnonce'] );
+	sama( 403, kode_untuk( 'pikat_petugas', 'pikat_simpan_pengaturan' ) );
 	sama( true, str_contains( isi_halaman( fn() => Admin\tampilkan_menu_dashboard() ), 'batas_per_jenis' ) );
 	sama( false, str_contains( sebagai( 'pikat_petugas', fn() => isi_halaman( fn() => Admin\tampilkan_menu_dashboard() ) ), 'batas_per_jenis' ) );
 } );

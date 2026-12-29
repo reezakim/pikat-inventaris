@@ -110,6 +110,29 @@ function sisip_akun( string $username, string $sandi, string $nama, string $emai
 	return $hasil;
 }
 
+/** Tepat satu role dan tanpa kemampuan tambahan. Hanya akun seperti ini yang boleh diurus petugas (P-8, P-10). */
+function murni_peminjam( \WP_User $user ): bool {
+	return array( ROLE ) === array_keys( array_filter( $user->caps ) ) && ! is_super_admin( $user->ID );
+}
+
+/** @return bool false kalau emailnya dipakai akun lain. Lupa kata sandi baru berjalan setelah ini terpasang. */
+function pasang_email( int $user_id, string $email ): bool {
+	// Akunnya belum pernah punya email, jadi tidak ada yang perlu diberi tahu bahwa emailnya berubah.
+	add_filter( 'send_email_change_email', '__return_false' );
+	try {
+		return ! is_wp_error(
+			wp_update_user(
+				array(
+					'ID'         => $user_id,
+					'user_email' => wp_slash( $email ),
+				)
+			)
+		);
+	} finally {
+		remove_filter( 'send_email_change_email', '__return_false' );
+	}
+}
+
 /** Email bawaan WordPress berisi tautan untuk membuat kata sandi sendiri. */
 function kirim_tautan( int $user_id ): bool {
 	$terkirim = true;

@@ -78,7 +78,7 @@ function sedang_dibuka(): bool {
 
 /** Pengunjung halaman lain tidak butuh kode ini, jadi hanya dimuat di sini dan di dashboard. */
 function muat_kode_halaman(): void {
-	foreach ( array( 'bantuan', 'aksi', 'halaman-pinjaman', 'halaman-pengajuan', 'halaman-tambah-waktu', 'halaman-penerimaan', 'halaman-tindak-lanjut', 'halaman-peminjam', 'halaman-jenis', 'halaman-kategori', 'halaman-unit', 'halaman-tempat', 'menu' ) as $berkas ) {
+	foreach ( array( 'bantuan', 'aksi', 'halaman-pinjaman', 'halaman-pengajuan', 'halaman-tambah-waktu', 'halaman-penerimaan', 'halaman-tindak-lanjut', 'halaman-peminjam', 'halaman-pendaftaran', 'halaman-jenis', 'halaman-kategori', 'halaman-unit', 'halaman-tempat', 'menu' ) as $berkas ) {
 		require_once dirname( PIKAT_FILE ) . "/admin/$berkas.php";
 	}
 	// Form peminjam juga dikirim lewat admin-post.php.

@@ -173,6 +173,21 @@ function kode_penolakan( callable $penangan ): int {
 }
 
 /**
+ * Kode penolakan satu aksi untuk satu role. Nonce-nya dibuat atas nama role itu sendiri,
+ * jadi yang menolak pasti pengecekan hak akses, bukan nonce milik akun lain.
+ */
+function kode_untuk( string $role, string $aksi ): int {
+	return sebagai( $role, static function () use ( $aksi ): int {
+		$_REQUEST['_wpnonce'] = wp_create_nonce( $aksi );
+		try {
+			return kode_penolakan( ( \Pikat\Admin\daftar_aksi() + \Pikat\Publik\daftar_aksi() )[ $aksi ] );
+		} finally {
+			unset( $_REQUEST['_wpnonce'] );
+		}
+	} );
+}
+
+/**
  * Foto disimpan di Media Library, jadi tabel dan folder unggahannya ikut dialihkan
  * supaya media dan komentar situs asli tidak tersentuh.
  */

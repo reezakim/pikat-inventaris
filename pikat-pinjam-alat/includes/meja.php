@@ -5,6 +5,7 @@
 
 namespace Pikat\Meja;
 
+use Pikat\Pendaftaran;
 use Pikat\Pengajuan;
 use Pikat\TambahWaktu;
 
@@ -20,8 +21,14 @@ function jumlah_menunggu(): int {
  * mengirimnya, jadi hak aksesnya dicek lagi di sini dan yang dijawab hanya jumlahnya.
  */
 function jawab_detak( array $jawaban, array $kiriman ): array {
-	if ( isset( $kiriman['pikat_meja'] ) && current_user_can( 'pikat_kelola' ) ) {
+	if ( ! current_user_can( 'pikat_kelola' ) ) {
+		return $jawaban;
+	}
+	if ( isset( $kiriman['pikat_meja'] ) ) {
 		$jawaban['pikat_meja'] = jumlah_menunggu();
+	}
+	if ( isset( $kiriman['pikat_peminjam'] ) ) {
+		$jawaban['pikat_peminjam'] = Pendaftaran\jumlah_menunggu();
 	}
 	return $jawaban;
 }

@@ -142,6 +142,17 @@ function pendaftaran_baru( int $id ): void {
 	kirim_ke_petugas( GILIRAN_DAFTAR, $judul, $judul . '.', Halaman\alamat( 'peminjam', array( 'saring' => 'menunggu' ) ), 'pendaftaran', $id );
 }
 
+/** @param object $baris Barisnya sudah terhapus dari tabel saat ini dipanggil. */
+function pendaftaran_diterima( object $baris ): void {
+	kirim_ke_peminjam( $baris, __( 'Pendaftaranmu diterima', 'pikat-pinjam-alat' ), __( 'Pendaftaranmu diterima petugas. Sekarang kamu bisa mengajukan pinjaman.', 'pikat-pinjam-alat' ), 'pendaftaran', (int) $baris->id );
+}
+
+function pendaftaran_ditolak( object $baris ): void {
+	/* translators: %s: alasan dari petugas. */
+	$isi = sprintf( __( "Pendaftaranmu ditolak.\nAlasannya: %s\n\nPerbaiki datamu, lalu kirim lagi.", 'pikat-pinjam-alat' ), $baris->alasan );
+	kirim_ke_peminjam( $baris, __( 'Pendaftaranmu ditolak', 'pikat-pinjam-alat' ), $isi, 'pendaftaran', (int) $baris->id );
+}
+
 function waktu_diminta( int $id ): void {
 	$waktu = TambahWaktu\ambil( $id );
 	/* translators: %s: nama jenis. */
