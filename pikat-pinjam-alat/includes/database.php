@@ -145,12 +145,22 @@ function struktur(): array {
 
 /**
  * Semua langkah di dalam $kerja tersimpan bersama atau tidak sama sekali.
+ *
+ * Kalau koneksi putus, $wpdb biasanya menyambung ulang lalu mengulang kueri
+ * terakhir. Koneksi barunya tidak berada di dalam transaksi ini, jadi sisa
+ * langkahnya langsung tersimpan sendiri dan COMMIT tetap terlihat sukses.
+ * Karena itu sambung ulang dimatikan selama transaksi. Akibatnya WordPress
+ * berhenti dengan halaman error database, dan itu lebih baik daripada data
+ * yang tersimpan setengah.
  */
 function transaksi( callable $kerja ): mixed {
 	global $wpdb;
 	if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 		throw gagal_simpan();
 	}
+	// Sesudah START TRANSACTION, karena sebelum itu menyambung ulang masih aman.
+	$sambung_ulang           = $wpdb->reconnect_retries;
+	$wpdb->reconnect_retries = 0;
 	try {
 		$hasil = $kerja();
 		if ( false === $wpdb->query( 'COMMIT' ) ) {
@@ -160,6 +170,8 @@ function transaksi( callable $kerja ): mixed {
 	} catch ( \Throwable $e ) {
 		$wpdb->query( 'ROLLBACK' );
 		throw $e;
+	} finally {
+		$wpdb->reconnect_retries = $sambung_ulang;
 	}
 }
 

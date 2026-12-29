@@ -70,6 +70,11 @@ function nilai_barang( object $barang, array $isian, ?string $catatan ): array {
 		throw new Gagal( sprintf( __( 'Pilih dulu hasil untuk %s: lengkap, belum kembali, atau rusak.', 'pikat-pinjam-alat' ), $barang->nama ) );
 	}
 	if ( 'lengkap' === $hasil ) {
+		// Dua isian yang bertentangan tidak ditebak mana yang benar. Jumlah kosong tetap sah.
+		if ( isset( $isian['jumlah'] ) && $diserahkan !== $isian['jumlah'] ) {
+			/* translators: 1: nama kelengkapan, 2: jumlah yang diisi, 3: jumlah yang diserahkan. */
+			throw new Gagal( sprintf( __( '%1$s dipilih Lengkap, tapi jumlahnya diisi %2$d dari %3$d. Betulkan jumlahnya, atau ganti hasilnya.', 'pikat-pinjam-alat' ), $barang->nama, $isian['jumlah'], $diserahkan ) );
+		}
 		return array(
 			'status'         => 'lengkap',
 			'jumlah_kembali' => $diserahkan,
@@ -128,17 +133,18 @@ function terima_susulan( int $barang_id, ?int $jumlah = null ): void {
 
 /**
  * @param string $ganti 'ada' kalau penggantinya sudah tersedia, 'belum' kalau tidak (A-20).
+ * @return bool Apakah daftar kelengkapan unit benar-benar dikurangi.
  */
-function tutup( int $barang_id, string $alasan, string $ganti ): void {
+function tutup( int $barang_id, string $alasan, string $ganti ): bool {
 	$alasan = Teks\wajib( $alasan, __( 'Alasan', 'pikat-pinjam-alat' ), 500 );
 	if ( ! in_array( $ganti, array( 'ada', 'belum' ), true ) ) {
 		throw new Gagal( __( 'Pilih apakah barang ini sudah ada gantinya atau belum.', 'pikat-pinjam-alat' ) );
 	}
 
-	urus_barang(
+	return urus_barang(
 		$barang_id,
 		array( 'belum_kembali', 'rusak' ),
-		static function ( object $barang, object $pinjaman ) use ( $alasan, $ganti ): void {
+		static function ( object $barang, object $pinjaman ) use ( $alasan, $ganti ): bool {
 			simpan_barang(
 				$barang,
 				array(
@@ -147,9 +153,7 @@ function tutup( int $barang_id, string $alasan, string $ganti ): void {
 					'catatan' => trim( $barang->catatan . "\n" . $alasan ),
 				) + penyelesai( Waktu\sekarang() )
 			);
-			if ( 'belum' === $ganti ) {
-				kurangi_milik_unit( (int) $pinjaman->unit_id, $barang->nama, sisa( $barang ) );
-			}
+			$dikurangi = 'belum' === $ganti && kurangi_milik_unit( (int) $pinjaman->unit_id, $barang->nama, sisa( $barang ) );
 			Database\catat(
 				'tutup_kelengkapan',
 				'pinjaman',
@@ -158,14 +162,21 @@ function tutup( int $barang_id, string $alasan, string $ganti ): void {
 					'kelengkapan' => $barang->nama,
 					'jumlah'      => sisa( $barang ),
 					'ganti'       => $ganti,
+					'dikurangi'   => $dikurangi,
 				)
 			);
+			return $dikurangi;
 		}
 	);
 }
 
-/** Supaya peminjam berikutnya tidak menanggung barang yang memang sudah tidak ada (A-20). */
-function kurangi_milik_unit( int $unit_id, string $nama, int $jumlah ): void {
+/**
+ * Supaya peminjam berikutnya tidak menanggung barang yang memang sudah tidak ada (A-20).
+ *
+ * @return bool false kalau tidak ada yang cocok, misalnya karena namanya diganti
+ *              selagi unit dipinjam. Itu boleh (A-9), jadi petugas yang harus mengecek.
+ */
+function kurangi_milik_unit( int $unit_id, string $nama, int $jumlah ): bool {
 	foreach ( \Pikat\Unit\kelengkapan( $unit_id ) as $milik ) {
 		if ( strtolower( $milik->nama ) !== strtolower( $nama ) ) {
 			continue;
@@ -176,7 +187,9 @@ function kurangi_milik_unit( int $unit_id, string $nama, int $jumlah ): void {
 		} else {
 			Database\hapus( 'kelengkapan_unit', array( 'id' => $milik->id ) );
 		}
+		return true;
 	}
+	return false;
 }
 
 /** Hanya di sini unit bisa menjadi tersedia lagi setelah dipinjam. */
@@ -242,20 +255,20 @@ function sisa( object $barang ): int {
  *
  * @param callable $kerja Menerima baris kelengkapan dan pinjamannya.
  */
-function urus_barang( int $id, array $status, callable $kerja ): void {
+function urus_barang( int $id, array $status, callable $kerja ): mixed {
 	$awal = ambil_barang( $id );
 	if ( ! $awal ) {
 		throw new Gagal( __( 'Kelengkapan tidak ditemukan.', 'pikat-pinjam-alat' ) );
 	}
-	Pinjaman\urus(
+	return Pinjaman\urus(
 		(int) $awal->pinjaman_id,
 		'diterima',
-		static function ( object $pinjaman ) use ( $id, $status, $kerja ): void {
+		static function ( object $pinjaman ) use ( $id, $status, $kerja ): mixed {
 			$barang = Database\kunci_baris( 'kelengkapan_pinjaman', $id, __( 'Kelengkapan tidak ditemukan.', 'pikat-pinjam-alat' ) );
 			if ( ! in_array( $barang->status, $status, true ) ) {
 				throw new Gagal( pesan_barang_diproses( $barang->nama ) );
 			}
-			$kerja( $barang, $pinjaman );
+			return $kerja( $barang, $pinjaman );
 		}
 	);
 }

@@ -65,11 +65,13 @@ function pastikan_boleh( string $aksi ): void {
  * Menjalankan aksi lalu mengalihkan halaman, supaya menekan refresh tidak
  * mengirim form dua kali.
  *
- * @param callable $kerja Mengembalikan pesan berhasil, atau melempar Gagal.
+ * @param callable $kerja Mengembalikan pesan berhasil, atau melempar Gagal. Kalau
+ *                        tersimpan tapi ada yang perlu dicek, kembalikan peringatan().
  */
 function selesaikan( string $aksi, callable $kerja, string $kalau_berhasil, string $kalau_gagal, array $isian = array() ): never {
 	try {
-		titip_pesan( 'success', $kerja() );
+		$pesan = $kerja();
+		titip_pesan( ...( is_array( $pesan ) ? $pesan : array( 'success', $pesan ) ) );
 		$tujuan = $kalau_berhasil;
 	} catch ( Gagal $e ) {
 		titip_pesan( 'error', $e->getMessage(), $aksi, Gagal::MUAT_ULANG === $e->getCode() ? array() : $isian );
@@ -77,6 +79,11 @@ function selesaikan( string $aksi, callable $kerja, string $kalau_berhasil, stri
 	}
 	wp_safe_redirect( $tujuan );
 	exit;
+}
+
+/** @return array{string, string} Jenis dan teks untuk titip_pesan(). */
+function peringatan( string $teks ): array {
+	return array( 'warning', $teks );
 }
 
 // Nonce sudah diperiksa pastikan_boleh() di awal setiap penangan.
@@ -319,9 +326,13 @@ function tangani_tutup(): void {
 
 	selesaikan(
 		'pikat_tutup',
-		static function () use ( $id, $isian ): string {
-			Penerimaan\tutup( $id, $isian['alasan'], $isian['ganti'] );
-			$barang = Penerimaan\ambil_barang( $id );
+		static function () use ( $id, $isian ): string|array {
+			$dikurangi = Penerimaan\tutup( $id, $isian['alasan'], $isian['ganti'] );
+			$barang    = Penerimaan\ambil_barang( $id );
+			if ( 'belum' === $isian['ganti'] && ! $dikurangi ) {
+				/* translators: %s: nama kelengkapan. */
+				return peringatan( sprintf( __( '%s ditutup, tapi daftar kelengkapan unit tidak berubah karena tidak ada barang dengan nama itu. Cek daftarnya di Ubah unit sebelum memilih Layak.', 'pikat-pinjam-alat' ), $barang->nama ) );
+			}
 			return 'belum' === $isian['ganti']
 				/* translators: %s: nama kelengkapan. */
 				? sprintf( __( '%s ditutup dan daftar kelengkapan unit dikurangi.', 'pikat-pinjam-alat' ), $barang->nama )

@@ -11,12 +11,17 @@ use Pikat\Gagal;
 defined( 'ABSPATH' ) || exit;
 
 final class Hasil {
-	public static int $lulus   = 0;
-	public static array $gagal = array();
+	public static int $lulus       = 0;
+	public static array $gagal     = array();
+	public static string $terakhir = 'belum ada';
+	public static bool $selesai    = false;
 }
 
 /** Dilempar pengganti wp_die(), supaya penolakan bisa diperiksa. */
 final class Ditolak extends \RuntimeException {}
+
+/** Dilempar pengganti pengalihan halaman, karena sesudahnya penangan form memanggil exit. */
+final class Dialihkan extends \RuntimeException {}
 
 function siapkan(): void {
 	global $wpdb;
@@ -53,6 +58,7 @@ function tes( string $nama, callable $isi ): void {
 	foreach ( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $pola ) ) as $tabel ) {
 		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $tabel ) );
 	}
+	Hasil::$terakhir = $nama;
 	try {
 		$isi();
 		++Hasil::$lulus;
@@ -100,13 +106,99 @@ function kode_penolakan( callable $penangan ): int {
 	return 0;
 }
 
+/**
+ * Mengirim form seperti browser, lengkap dengan nonce-nya.
+ *
+ * @return array Pesan yang dititipkan untuk petugas: jenis, teks, aksi, isian, dan tujuan.
+ */
+function kirim_form( string $aksi, array $kiriman ): array {
+	$titipan = array();
+	$kunci   = 'pikat_pesan_' . get_current_user_id();
+	$tangkap = static function ( $nilai ) use ( &$titipan ): void {
+		$titipan = $nilai;
+	};
+	$alihkan = static function ( string $tujuan ): never {
+		throw new Dialihkan( $tujuan );
+	};
+	add_action( 'set_transient_' . $kunci, $tangkap );
+	add_filter( 'wp_redirect', $alihkan, 0 ); // Lebih dulu dari WP-CLI, yang mencetak peringatan.
+	$_POST                = wp_slash( $kiriman );
+	$_REQUEST['_wpnonce'] = wp_create_nonce( $aksi );
+	try {
+		\Pikat\Admin\daftar_aksi()[ $aksi ]();
+	} catch ( Dialihkan $e ) {
+		$titipan['tujuan'] = $e->getMessage();
+	} finally {
+		$_POST = array();
+		unset( $_REQUEST['_wpnonce'] );
+		remove_action( 'set_transient_' . $kunci, $tangkap );
+		remove_filter( 'wp_redirect', $alihkan, 0 );
+		// Titipannya masuk ke tabel opsi asli, jadi harus dibersihkan.
+		delete_transient( $kunci );
+	}
+	return $titipan;
+}
+
+function isi_halaman( callable $halaman ): string {
+	ob_start();
+	try {
+		$halaman();
+	} finally {
+		$html = ob_get_clean();
+	}
+	return $html;
+}
+
+/** Memutus koneksi $wpdb tepat sebelum kueri pertama yang memuat $potongan. */
+function putus_sebelum( string $potongan, callable $kerja ): int {
+	global $wpdb;
+	$lapor = error_reporting();
+	$putus = static function ( string $kueri ) use ( $potongan, &$putus ): string {
+		if ( str_contains( $kueri, $potongan ) ) {
+			remove_filter( 'query', $putus );
+			$lain = new \mysqli( DB_HOST, DB_USER, DB_PASSWORD );
+			$lain->query( 'KILL ' . (int) $GLOBALS['wpdb']->dbh->thread_id );
+			$lain->close();
+		}
+		return $kueri;
+	};
+	add_filter( 'query', $putus );
+	try {
+		return kode_penolakan( $kerja );
+	} finally {
+		remove_filter( 'query', $putus );
+		// WordPress mematikan peringatan sebelum wp_die(). Tes berikutnya butuh koneksi yang hidup.
+		error_reporting( $lapor );
+		$wpdb->check_connection( false );
+	}
+}
+
+/** Isi kolom data dari log terakhir untuk satu aksi. */
+function data_log( string $aksi ): array {
+	global $wpdb;
+	return (array) json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT data FROM %i WHERE aksi = %s ORDER BY id DESC LIMIT 1', Database\tabel( 'log' ), $aksi ) ), true );
+}
+
 function jumlah_baris( string $tabel ): int {
 	global $wpdb;
 	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', Database\tabel( $tabel ) ) );
 }
 
+/**
+ * Penangan form memanggil exit. Kalau pemeriksaannya hilang, PHP berhenti di
+ * tengah tes dengan kode 0, dan tes yang mati terlihat seperti sukses.
+ */
+function saat_berhenti( string $prefix_asli ): void {
+	bereskan( $prefix_asli );
+	if ( ! Hasil::$selesai ) {
+		echo 'Tes berhenti sebelum selesai. Tes terakhir: ' . Hasil::$terakhir . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		exit( 1 );
+	}
+}
+
 function laporkan(): void {
-	$gagal = count( Hasil::$gagal );
+	Hasil::$selesai = true;
+	$gagal          = count( Hasil::$gagal );
 	\WP_CLI::log( sprintf( '%d lulus, %d gagal', Hasil::$lulus, $gagal ) );
 	if ( $gagal ) {
 		\WP_CLI::halt( 1 );

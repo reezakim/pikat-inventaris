@@ -24,7 +24,7 @@ if ( 'tes_' === $prefix_asli ) {
 }
 
 // Prefix harus kembali walaupun ada tes yang membuat PHP berhenti mendadak.
-register_shutdown_function( __NAMESPACE__ . '\\bereskan', $prefix_asli );
+register_shutdown_function( __NAMESPACE__ . '\\saat_berhenti', $prefix_asli );
 
 siapkan();
 foreach ( glob( __DIR__ . '/tes-*.php' ) as $berkas ) {
