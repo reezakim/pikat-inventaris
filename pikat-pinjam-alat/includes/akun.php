@@ -10,6 +10,7 @@ use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Halaman;
 use Pikat\Peminjam;
+use Pikat\Pendaftaran;
 use Pikat\Teks;
 
 defined( 'ABSPATH' ) || exit;
@@ -33,52 +34,80 @@ function peminjam_sekarang(): ?object {
 function buat( int $peminjam_id, string $username ): array {
 	$username = username_sah( $username );
 	$sandi    = wp_generate_password( 12, false );
-	$user_id  = 0;
-	try {
-		$orang = Database\transaksi(
-			static function () use ( $peminjam_id, $username, $sandi, &$user_id ): object {
-				$orang = kunci_tanpa_akun( $peminjam_id );
-				$email = (string) $orang->email;
-				if ( username_exists( $username ) ) {
-					/* translators: %s: nama pengguna. */
-					throw new Gagal( sprintf( __( 'Nama pengguna "%s" sudah dipakai akun lain. Pakai yang lain.', 'pikat-pinjam-alat' ), $username ) );
-				}
-				if ( '' !== $email && email_exists( $email ) ) {
-					/* translators: %s: email. */
-					throw new Gagal( sprintf( __( 'Email %s sudah dipakai akun lain. Betulkan emailnya di data peminjam, atau kosongkan.', 'pikat-pinjam-alat' ), $email ) );
-				}
-				$hasil = wp_insert_user(
-					array(
-						'user_login'   => $username,
-						'user_pass'    => $sandi,
-						'user_email'   => $email,
-						'display_name' => $orang->nama,
-						'role'         => ROLE,
-					)
-				);
-				if ( is_wp_error( $hasil ) ) {
-					throw new Gagal( __( 'Akunnya belum bisa dibuat. Coba nama pengguna lain.', 'pikat-pinjam-alat' ) );
-				}
-				$user_id = $hasil;
-				Database\perbarui( 'peminjam', array( 'user_id' => $user_id ), array( 'id' => $peminjam_id ) );
-				Database\catat( 'buat_akun', 'peminjam', $peminjam_id, array( 'user_id' => $user_id ) );
-				return $orang;
+	$orang    = transaksi_akun(
+		$username,
+		static function ( int &$user_id ) use ( $peminjam_id, $username, $sandi ): object {
+			$orang = kunci_tanpa_akun( $peminjam_id );
+			$email = (string) $orang->email;
+			if ( '' !== $email && email_exists( $email ) ) {
+				/* translators: %s: email. */
+				throw new Gagal( sprintf( __( 'Email %s sudah dipakai akun lain. Betulkan emailnya di data peminjam, atau kosongkan.', 'pikat-pinjam-alat' ), $email ) );
 			}
-		);
-	} catch ( \Throwable $e ) {
-		// ROLLBACK hanya berlaku untuk database. Tanpa ini, akun yang batal masih terbaca dari ingatan WordPress.
-		if ( $user_id ) {
-			clean_user_cache( $user_id );
+			$user_id        = sisip_akun( $username, $sandi, $orang->nama, $email );
+			$orang->user_id = $user_id;
+			Database\perbarui( 'peminjam', array( 'user_id' => $user_id ), array( 'id' => $peminjam_id ) );
+			Database\catat( 'buat_akun', 'peminjam', $peminjam_id, array( 'user_id' => $user_id ) );
+			return $orang;
 		}
-		throw $e;
-	}
-	$email = (string) $orang->email;
+	);
+	$user_id  = $orang->user_id;
+	$email    = (string) $orang->email;
 	return array(
 		'user_id'  => $user_id,
 		'username' => $username,
 		'email'    => $email,
 		'sandi'    => '' !== $email && kirim_tautan( $user_id ) ? null : $sandi,
 	);
+}
+
+/**
+ * Kolom user_login di WordPress tidak unik, jadi dua orang yang memakai nama yang sama di
+ * saat yang sama bisa sama-sama lolos. Karena itu namanya dikunci sampai akunnya tersimpan.
+ *
+ * @param callable $kerja Menerima $user_id lewat acuan, dan mengisinya begitu akunnya dibuat.
+ */
+function transaksi_akun( string $username, callable $kerja ): mixed {
+	return Database\dengan_kunci(
+		'akun_' . $username,
+		static function () use ( $kerja ): mixed {
+			$user_id = 0;
+			try {
+				return Database\transaksi(
+					static function () use ( $kerja, &$user_id ): mixed {
+						return $kerja( $user_id );
+					}
+				);
+			} catch ( \Throwable $e ) {
+				// ROLLBACK hanya berlaku untuk database. Tanpa ini, akun yang batal masih terbaca dari ingatan WordPress.
+				if ( $user_id ) {
+					clean_user_cache( $user_id );
+				}
+				throw $e;
+			}
+		}
+	);
+}
+
+/** Selalu dipanggil di dalam transaksi_akun(). @return int ID akun. */
+function sisip_akun( string $username, string $sandi, string $nama, string $email ): int {
+	if ( username_exists( $username ) ) {
+		/* translators: %s: nama pengguna. */
+		throw new Gagal( sprintf( __( 'Nama pengguna "%s" sudah dipakai akun lain. Pakai yang lain.', 'pikat-pinjam-alat' ), $username ) );
+	}
+	$hasil = wp_insert_user(
+		array(
+			'user_login'   => $username,
+			'user_pass'    => $sandi,
+			'user_email'   => $email,
+			// wp_insert_user() membuang slash dari kolom ini, tapi tidak dari sandinya.
+			'display_name' => wp_slash( $nama ),
+			'role'         => ROLE,
+		)
+	);
+	if ( is_wp_error( $hasil ) ) {
+		throw new Gagal( __( 'Akunnya belum bisa dibuat. Coba nama pengguna lain.', 'pikat-pinjam-alat' ) );
+	}
+	return $hasil;
 }
 
 /** Email bawaan WordPress berisi tautan untuk membuat kata sandi sendiri. */
@@ -112,6 +141,8 @@ function hubungkan( int $peminjam_id, string $akun ): void {
 	}
 	Database\transaksi(
 		static function () use ( $peminjam_id, $user, $akun ): void {
+			// Orangnya jadi peminjam lewat jalan ini. Dikerjakan dulu, karena pendaftaran selalu dikunci sebelum peminjam.
+			Pendaftaran\buang_milik( $user->ID );
 			kunci_tanpa_akun( $peminjam_id );
 			/* translators: %s: nama pengguna atau email. */
 			$ganda = sprintf( __( 'Akun "%s" sudah dipakai peminjam lain.', 'pikat-pinjam-alat' ), $akun );
@@ -151,9 +182,10 @@ function usulan_username( object $orang ): string {
 	return '';
 }
 
-/** Data dan riwayat orangnya tetap ada (O-8). */
+/** Data dan riwayat orangnya tetap ada (O-8). Pendaftarannya tidak, karena tanpa akun tidak ada yang bisa diterima. */
 function lepas( int $user_id ): void {
 	try {
+		Pendaftaran\buang_milik( $user_id );
 		Database\perbarui( 'peminjam', array( 'user_id' => null ), array( 'user_id' => $user_id ) );
 	} catch ( Gagal $e ) {
 		// Akunnya sudah terlanjur terhapus dan sebabnya sudah dicatat tulis(). Jangan menggagalkan halaman admin.

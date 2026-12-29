@@ -257,6 +257,7 @@ function tangani_simpan_pengaturan(): void {
 		'sanksi_jam'       => kiriman_teks( 'sanksi_jam' ),
 		'kirim_email'      => '1' === kiriman_teks( 'kirim_email' ),
 		'ingatkan_jam'     => kiriman_teks( 'ingatkan_jam' ),
+		'pendaftaran'      => '1' === kiriman_teks( 'pendaftaran' ),
 	);
 	$menu  = admin_url( 'admin.php?page=pikat' );
 	selesaikan(

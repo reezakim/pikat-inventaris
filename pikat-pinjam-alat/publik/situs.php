@@ -6,6 +6,7 @@
 namespace Pikat\Publik;
 
 use Pikat\Admin;
+use Pikat\Pendaftaran;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -13,11 +14,12 @@ require_once __DIR__ . '/gambar.php';
 require_once __DIR__ . '/katalog.php';
 require_once __DIR__ . '/pinjaman-saya.php';
 require_once __DIR__ . '/pantau.php';
+require_once __DIR__ . '/daftar.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
 const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori' );
 
-/** @return array<string, array{judul: string, izin: string, isi: callable, angka?: callable}> */
+/** @return array<string, array{judul: string, izin: ?string, isi: callable, angka?: callable}> Izin null berarti terbuka tanpa login. */
 function daftar_bagian(): array {
 	return array(
 		'meja'     => array(
@@ -62,6 +64,11 @@ function daftar_bagian(): array {
 			'isi'   => __NAMESPACE__ . '\\halaman_pinjaman_saya',
 			'angka' => __NAMESPACE__ . '\\jumlah_urusan',
 		),
+		'daftar' => array(
+			'judul' => __( 'Daftar', 'pikat-pinjam-alat' ),
+			'izin'  => null,
+			'isi'   => __NAMESPACE__ . '\\halaman_daftar',
+		),
 	);
 }
 
@@ -70,7 +77,7 @@ function menu_orang(): array {
 	$petugas = current_user_can( 'pikat_kelola' );
 	return array_filter(
 		daftar_bagian(),
-		static fn( $b ) => current_user_can( $b['izin'] ) && ! ( $petugas && 'pikat_pantau' === $b['izin'] )
+		static fn( $b ) => null !== $b['izin'] && current_user_can( $b['izin'] ) && ! ( $petugas && 'pikat_pantau' === $b['izin'] )
 	);
 }
 
@@ -88,10 +95,14 @@ function bagian_sekarang(): string {
 
 /** Dicek di server untuk setiap bagian (H-7). Menyembunyikan menunya saja tidak cukup. */
 function keadaan( string $bagian ): string {
+	$izin = daftar_bagian()[ $bagian ]['izin'];
+	if ( null === $izin ) {
+		return 'boleh';
+	}
 	if ( ! is_user_logged_in() ) {
 		return 'masuk';
 	}
-	return current_user_can( daftar_bagian()[ $bagian ]['izin'] ) ? 'boleh' : 'ditolak';
+	return current_user_can( $izin ) ? 'boleh' : 'ditolak';
 }
 
 function kirim_kepala(): void {
@@ -153,7 +164,7 @@ function tampilkan_kepala( string $aktif ): void {
 	<header class="pikat-kepala">
 		<div class="pikat-dalam">
 			<img src="<?php echo esc_url( plugins_url( 'assets/pikat-logo-putih.svg', PIKAT_FILE ) ); ?>" alt="PIKAT">
-			<?php if ( '' !== $aktif ) : ?>
+			<?php if ( '' !== $aktif && menu_orang() ) : ?>
 			<nav class="pikat-menu" aria-label="<?php esc_attr_e( 'Menu PIKAT', 'pikat-pinjam-alat' ); ?>">
 				<?php foreach ( menu_orang() as $kode => $bagian ) : ?>
 					<?php $angka = isset( $bagian['angka'] ) ? $bagian['angka']() : 0; ?>
@@ -213,6 +224,9 @@ function tampilkan_form_masuk(): void {
 				<a href="<?php echo esc_url( wp_lostpassword_url() ); ?>"><?php esc_html_e( 'Lupa kata sandi?', 'pikat-pinjam-alat' ); ?></a>
 			</div>
 		</form>
+		<?php if ( Pendaftaran\menyala() ) : ?>
+		<p class="pikat-redup"><?php esc_html_e( 'Belum punya akun? Minta tautan pendaftaran ke petugas.', 'pikat-pinjam-alat' ); ?></p>
+		<?php endif; ?>
 	</div>
 	<?php
 }

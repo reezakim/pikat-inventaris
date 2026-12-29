@@ -8,6 +8,7 @@ namespace Pikat\Pengaturan;
 use Pikat\Database;
 use Pikat\Gagal;
 use Pikat\Jenis;
+use Pikat\Pendaftaran;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -23,6 +24,8 @@ const BAWAAN = array(
 	'pikat_kirim_email'      => 1,
 	// Dalam jam sebelum tenggat. 0 berarti tidak ada pengingat (N-1).
 	'pikat_ingatkan_jam'     => 24,
+	// Mati, supaya memperbarui plugin tidak diam-diam membuka form untuk umum (P-1).
+	'pikat_pendaftaran'      => 0,
 );
 
 const MAKS_SANKSI   = 720;
@@ -40,7 +43,7 @@ function batas_per_jenis(): int {
 /**
  * Semuanya diperiksa dulu, supaya satu isian yang salah tidak menyimpan sebagian.
  *
- * @param array $isian batas_per_jenis, sanksi_jam, dan ingatkan_jam sebagai teks, tahan_tanggungan dan kirim_email sebagai bool.
+ * @param array $isian batas_per_jenis, sanksi_jam, dan ingatkan_jam sebagai teks, tahan_tanggungan, kirim_email, dan pendaftaran sebagai bool.
  */
 function simpan( array $isian ): void {
 	$baru = array(
@@ -49,6 +52,7 @@ function simpan( array $isian ): void {
 		'pikat_sanksi_jam'       => angka( $isian['sanksi_jam'], __( 'Lama sanksi', 'pikat-pinjam-alat' ), 0, MAKS_SANKSI ),
 		'pikat_kirim_email'      => (int) $isian['kirim_email'],
 		'pikat_ingatkan_jam'     => angka( $isian['ingatkan_jam'], __( 'Jarak pengingat', 'pikat-pinjam-alat' ), 0, MAKS_INGATKAN ),
+		Pendaftaran\OPSI_NYALA   => (int) $isian['pendaftaran'],
 	);
 	$beda = array_filter( $baru, static fn( int $n, string $opsi ) => nilai( $opsi ) !== $n, ARRAY_FILTER_USE_BOTH );
 	foreach ( $beda as $opsi => $n ) {
@@ -56,6 +60,9 @@ function simpan( array $isian ): void {
 	}
 	if ( $beda ) {
 		Database\catat( 'ubah_pengaturan', 'pengaturan', 0, $beda );
+	}
+	if ( Pendaftaran\menyala() && '' === Pendaftaran\kode() ) {
+		Pendaftaran\ganti_kode();
 	}
 }
 

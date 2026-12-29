@@ -49,7 +49,7 @@ function ajukan( int $orang, array $jumlah, array $ganti = array() ): int {
 
 tes( 'Aksi peminjam terpisah, dan semuanya mengecek hak akses, nonce, lalu kepemilikan', function () {
 	$aksi = Publik\daftar_aksi();
-	sama( array( 'pikat_ajukan', 'pikat_batalkan_pengajuan', 'pikat_minta_waktu' ), array_keys( $aksi ) );
+	sama( array( 'pikat_ajukan', 'pikat_batalkan_pengajuan', 'pikat_minta_waktu', 'pikat_perbaiki_daftar' ), array_keys( $aksi ) );
 	sama( array(), array_intersect_key( $aksi, Admin\daftar_aksi() ), 'tidak bercampur dengan milik petugas' );
 	$orang = peminjam_baru();
 	foreach ( $aksi as $nama => $penangan ) {

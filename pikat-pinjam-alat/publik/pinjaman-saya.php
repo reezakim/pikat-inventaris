@@ -10,6 +10,7 @@ namespace Pikat\Publik;
 use Pikat\Admin;
 use Pikat\Akun;
 use Pikat\Peminjam;
+use Pikat\Pendaftaran;
 use Pikat\Penerimaan;
 use Pikat\Pengajuan;
 use Pikat\Status;
@@ -25,6 +26,11 @@ function jumlah_urusan(): int {
 }
 
 function halaman_pinjaman_saya(): void {
+	$pendaftaran = Pendaftaran\milik_sekarang();
+	if ( $pendaftaran ) {
+		tampilkan_pendaftaranku( $pendaftaran );
+		return;
+	}
 	$orang = peminjam_atau_penjelasan();
 	if ( ! $orang ) {
 		return;

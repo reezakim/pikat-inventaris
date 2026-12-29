@@ -7,6 +7,7 @@ namespace Pikat\Admin;
 
 use Pikat\Halaman;
 use Pikat\Jenis;
+use Pikat\Pendaftaran;
 use Pikat\Pengaturan;
 
 defined( 'ABSPATH' ) || exit;
@@ -125,6 +126,13 @@ function tampilkan_form_pengaturan(): void {
 				<td>
 					<input type="number" class="small-text" id="pikat-ingatkan" name="ingatkan_jam" min="0" max="<?php echo (int) Pengaturan\MAKS_INGATKAN; ?>" required aria-describedby="pikat-ingatkan-bantuan" value="<?php echo esc_attr( $lama['ingatkan_jam'] ?? (string) Pengaturan\nilai( 'pikat_ingatkan_jam' ) ); ?>">
 					<p class="description" id="pikat-ingatkan-bantuan"><?php esc_html_e( 'Peminjam diingatkan sekian jam sebelum tenggat. Isi 0 untuk tanpa pengingat. Tenggat diperiksa tiap jam, tapi WordPress hanya memeriksanya saat ada yang membuka situs. Jadi emailnya bisa telat. Status Terlambat tidak pernah telat, karena selalu dihitung saat halamannya dibuka.', 'pikat-pinjam-alat' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Pendaftaran', 'pikat-pinjam-alat' ); ?></th>
+				<td>
+					<label><input type="checkbox" name="pendaftaran" value="1" aria-describedby="pikat-pendaftaran-bantuan" <?php checked( $lama['pendaftaran'] ?? Pendaftaran\menyala() ); ?>> <?php esc_html_e( 'Peminjam bisa mendaftar sendiri', 'pikat-pinjam-alat' ); ?></label>
+					<p class="description" id="pikat-pendaftaran-bantuan"><?php esc_html_e( 'Hanya lewat tautan berkode yang dibagikan petugas, di menu Peminjam bagian Menunggu diterima. Pendaftar bisa melihat barang, tapi baru bisa mengajukan setelah diterima petugas.', 'pikat-pinjam-alat' ); ?></p>
 				</td>
 			</tr>
 		</table>

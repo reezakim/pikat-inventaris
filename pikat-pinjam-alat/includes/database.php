@@ -11,7 +11,7 @@ use Pikat\Pemasangan;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '8';
+const VERSI = '9';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -365,6 +365,24 @@ function struktur(): array {
   UNIQUE KEY pinjaman_id (pinjaman_id),
   KEY peminjam_sampai (peminjam_id,sampai)
 ) ENGINE=InnoDB {$c};",
+		'pendaftaran'          => "CREATE TABLE {$p}pendaftaran (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  nama varchar(191) NOT NULL,
+  identitas varchar(100) NOT NULL,
+  kelompok varchar(100) NOT NULL,
+  whatsapp varchar(20) NOT NULL,
+  email varchar(191) NULL,
+  status varchar(20) NOT NULL DEFAULT 'menunggu',
+  alasan varchar(255) NULL,
+  dibuat_pada datetime NOT NULL,
+  diputus_pada datetime NULL,
+  diputus_oleh bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY user_id (user_id),
+  KEY identitas (identitas),
+  KEY status_dibuat (status,dibuat_pada)
+) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   user_id bigint(20) unsigned NOT NULL,
@@ -408,6 +426,24 @@ function transaksi( callable $kerja ): mixed {
 		throw $e;
 	} finally {
 		$wpdb->reconnect_retries = $sambung_ulang;
+	}
+}
+
+/**
+ * Untuk yang tidak punya baris atau kunci unik yang bisa diandalkan. Diambil di luar
+ * transaksi, supaya orang berikutnya baru mulai setelah hasil yang ini tersimpan.
+ */
+function dengan_kunci( string $nama, callable $kerja ): mixed {
+	global $wpdb;
+	// Nama kuncinya berlaku di seluruh server database dan paling panjang 64 karakter.
+	$kunci = 'pikat_' . md5( DB_NAME . $wpdb->prefix . $nama );
+	if ( '1' !== $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', $kunci ) ) ) {
+		throw gagal_simpan();
+	}
+	try {
+		return $kerja();
+	} finally {
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $kunci ) );
 	}
 }
 

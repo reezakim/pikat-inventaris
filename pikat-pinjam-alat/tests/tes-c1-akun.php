@@ -255,7 +255,8 @@ tes( 'Setiap role mendarat di bagiannya, dan bagian orang lain ditolak', functio
 	foreach ( $menu as $role => $milik ) {
 		sama( $milik, sebagai( $role, fn() => array_keys( Publik\menu_orang() ) ), $role );
 		sama( $milik[0], sebagai( $role, fn() => Publik\bagian_sekarang() ), "$role mendarat" );
-		foreach ( array_keys( Publik\daftar_bagian() ) as $bagian ) {
+		// Halaman Daftar memang terbuka, dan isinya dites di tes-p1-daftar.php.
+		foreach ( array_diff( array_keys( Publik\daftar_bagian() ), array( 'daftar' ) ) as $bagian ) {
 			$boleh = in_array( $bagian, $milik, true ) || ( 'pikat_petugas' === $role && str_starts_with( $bagian, 'pantau' ) );
 			sama( $boleh ? 'boleh' : 'ditolak', sebagai( $role, fn() => Publik\keadaan( $bagian ) ), "$role di $bagian" );
 		}

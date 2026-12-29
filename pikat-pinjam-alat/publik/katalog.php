@@ -9,18 +9,22 @@ use Pikat\Admin;
 use Pikat\Akun;
 use Pikat\Jenis;
 use Pikat\Penahanan;
+use Pikat\Pendaftaran;
+use Pikat\Peminjam;
 use Pikat\Pengajuan;
 use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
 
 function halaman_katalog(): void {
-	$orang = peminjam_atau_penjelasan();
+	$pendaftaran = Pendaftaran\milik_sekarang();
+	// Yang belum diterima melihat katalog golongan Anggota, karena itu golongannya nanti (P-4).
+	$orang = $pendaftaran ? (object) array( 'golongan' => Peminjam\GOLONGAN[0] ) : peminjam_atau_penjelasan();
 	if ( ! $orang ) {
 		return;
 	}
-	$semua   = Jenis\katalog( $orang->golongan );
-	$sebab   = Penahanan\sebab( $orang );
+	$semua = Jenis\katalog( $orang->golongan );
+	$sebab = $pendaftaran ? sebab_belum_diterima( $pendaftaran ) : Penahanan\sebab( $orang );
 	// Yang tertahan tetap bisa melihat barangnya, tapi tidak bisa memilih apa pun (W-4).
 	$pilihan = $sebab ? array() : array_intersect_key( pilihan_alamat(), array_column( $semua, null, 'id' ) );
 	if ( $pilihan && 'ajukan' === Admin\kata_alamat( 'tampil' ) ) {
@@ -61,7 +65,7 @@ function batas_pilih( object $jenis, object $orang ): int {
 	return 'khusus' === $orang->golongan ? Pengajuan\UNIT_SEKALIGUS : min( Pengajuan\UNIT_SEKALIGUS, Jenis\batas_orang( $jenis ) );
 }
 
-/** @param array $sebab Hasil Penahanan\sebab(). Selama ada isinya, tombol Pinjam tidak tampil. */
+/** @param array $sebab Hasil Penahanan\sebab() atau sebab_belum_diterima(). Selama ada isinya, tombol Pinjam tidak tampil. */
 function tampilkan_katalog( object $orang, array $semua, array $pilihan, array $sebab ): void {
 	$cari     = Admin\teks_alamat( 'cari' );
 	$kategori = Admin\angka_alamat( 'kategori' );
@@ -100,6 +104,10 @@ function tampilkan_katalog( object $orang, array $semua, array $pilihan, array $
 }
 
 function tampilkan_sebab_tertahan( array $sebab ): void {
+	if ( 'pendaftaran' === $sebab[0]['kode'] ) {
+		Admin\kotak_pesan( 'warning', $sebab[0]['teks'] );
+		return;
+	}
 	echo '<div class="pikat-pesan pikat-pesan-warning"><p>' . esc_html__( 'Kamu belum bisa mengajukan.', 'pikat-pinjam-alat' ) . '</p><ul class="pikat-poin">';
 	foreach ( $sebab as $satu ) {
 		echo '<li>' . esc_html( $satu['teks'] ) . '</li>';

@@ -95,20 +95,37 @@ function nama_jeda(): string {
 	return 'pikat_dikabari_' . $wpdb->prefix;
 }
 
-/** Sekaligus mencatat bahwa petugas dikabari sekarang. */
-function giliran_kabari( int $peminjam_id ): bool {
-	$sekarang = time();
-	$semua    = array_filter( (array) get_transient( nama_jeda() ), static fn( $pada ) => $pada > $sekarang - JEDA_PETUGAS );
-	if ( isset( $semua[ $peminjam_id ] ) ) {
+/** Satu kunci untuk semua pendaftar, karena satu kelas bisa mendaftar bersamaan. */
+const GILIRAN_DAFTAR = 'pendaftaran';
+
+/**
+ * Sekaligus mencatat bahwa petugas dikabari sekarang. Dikunci, supaya pendaftar yang datang
+ * bersamaan tidak sama-sama merasa mendapat giliran.
+ *
+ * @param int|string $kunci ID peminjam, atau GILIRAN_DAFTAR.
+ */
+function giliran_kabari( int|string $kunci ): bool {
+	try {
+		return Database\dengan_kunci( 'kabari', static fn(): bool => ambil_giliran( $kunci ) );
+	} catch ( Gagal $e ) {
+		// Datanya sudah tersimpan dan angkanya tetap terlihat di menu. Lewati saja emailnya.
 		return false;
 	}
-	set_transient( nama_jeda(), $semua + array( $peminjam_id => $sekarang ), JEDA_PETUGAS );
+}
+
+function ambil_giliran( int|string $kunci ): bool {
+	$sekarang = time();
+	$semua    = array_filter( (array) get_transient( nama_jeda() ), static fn( $pada ) => $pada > $sekarang - JEDA_PETUGAS );
+	if ( isset( $semua[ $kunci ] ) ) {
+		return false;
+	}
+	set_transient( nama_jeda(), $semua + array( $kunci => $sekarang ), JEDA_PETUGAS );
 	return true;
 }
 
 /** Tanpa nama peminjam dan keperluannya. Petugas melihatnya setelah masuk. */
-function kirim_ke_petugas( int $peminjam_id, string $judul, string $isi, string $tautan, string $objek, int $id ): void {
-	if ( menyala() && giliran_kabari( $peminjam_id ) ) {
+function kirim_ke_petugas( int|string $giliran, string $judul, string $isi, string $tautan, string $objek, int $id ): void {
+	if ( menyala() && giliran_kabari( $giliran ) ) {
 		kirim( alamat_petugas(), $judul, $isi . "\n\n" . __( 'Tinjau di:', 'pikat-pinjam-alat' ) . "\n" . $tautan, $objek, $id );
 	}
 }
@@ -118,6 +135,11 @@ function pengajuan_baru( int $id ): void {
 	/* translators: %s: misalnya 2 Router, 1 Laptop. */
 	$judul = sprintf( __( 'Pengajuan baru: %s', 'pikat-pinjam-alat' ), Pengajuan\ringkas_isi( $pengajuan->isi ) );
 	kirim_ke_petugas( (int) $pengajuan->peminjam_id, $judul, $judul . '.', Halaman\alamat( 'meja', array( 'tampil' => 'pengajuan', 'id' => $id ) ), 'pengajuan', $id );
+}
+
+function pendaftaran_baru( int $id ): void {
+	$judul = __( 'Ada pendaftaran baru yang menunggu', 'pikat-pinjam-alat' );
+	kirim_ke_petugas( GILIRAN_DAFTAR, $judul, $judul . '.', Halaman\alamat( 'peminjam', array( 'saring' => 'menunggu' ) ), 'pendaftaran', $id );
 }
 
 function waktu_diminta( int $id ): void {

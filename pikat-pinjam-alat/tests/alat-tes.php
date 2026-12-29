@@ -8,6 +8,7 @@ namespace Pikat\Tes;
 use Pikat\Database;
 use Pikat\Email;
 use Pikat\Gagal;
+use Pikat\Pendaftaran;
 use Pikat\Pengaturan;
 
 defined( 'ABSPATH' ) || exit;
@@ -33,7 +34,7 @@ final class Opsi {
 	public static array $isi = array();
 
 	public static function alihkan(): void {
-		foreach ( Pengaturan\BAWAAN as $nama => $bawaan ) {
+		foreach ( opsi_bawaan() as $nama => $bawaan ) {
 			add_filter( 'pre_option_' . $nama, static fn() => self::$isi[ $nama ] );
 			add_filter( 'pre_update_option_' . $nama, static function ( $baru, $lama ) use ( $nama ) {
 				self::$isi[ $nama ] = $baru;
@@ -67,6 +68,11 @@ final class Surat {
 		self::$semua = array();
 		return $isi;
 	}
+}
+
+/** Kode pendaftaran ikut, walaupun bukan angka dan tidak diisi lewat form Pengaturan. */
+function opsi_bawaan(): array {
+	return Pengaturan\BAWAAN + array( Pendaftaran\OPSI_KODE => '' );
 }
 
 /** @param array $isi Nama opsi => nilainya, hanya selama tes yang sedang berjalan. */
@@ -114,7 +120,7 @@ function tes( string $nama, callable $isi ): void {
 		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $tabel ) );
 	}
 	Hasil::$terakhir = $nama;
-	Opsi::$isi       = Pengaturan\BAWAAN;
+	Opsi::$isi       = opsi_bawaan();
 	Surat::$semua    = array();
 	Surat::$sampai   = true;
 	Surat::$lempar   = null;

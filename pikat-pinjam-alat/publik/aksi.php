@@ -11,8 +11,10 @@ namespace Pikat\Publik;
 use Pikat\Admin;
 use Pikat\Akun;
 use Pikat\Gagal;
+use Pikat\Pendaftaran;
 use Pikat\Pengajuan;
 use Pikat\TambahWaktu;
+use Pikat\Teks;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,6 +24,7 @@ function daftar_aksi(): array {
 		'pikat_ajukan'             => __NAMESPACE__ . '\\tangani_ajukan',
 		'pikat_batalkan_pengajuan' => __NAMESPACE__ . '\\tangani_batalkan_pengajuan',
 		'pikat_minta_waktu'        => __NAMESPACE__ . '\\tangani_minta_waktu',
+		'pikat_perbaiki_daftar'    => __NAMESPACE__ . '\\tangani_perbaiki_daftar',
 	);
 }
 
@@ -33,9 +36,25 @@ foreach ( daftar_aksi() as $nama_aksi => $penangan ) {
 function peminjam_pengirim(): int {
 	$orang = Akun\peminjam_sekarang();
 	if ( ! $orang ) {
+		$pendaftaran = Pendaftaran\milik_sekarang();
+		if ( $pendaftaran ) {
+			throw new Gagal( sebab_belum_diterima( $pendaftaran )[0]['teks'] );
+		}
 		throw new Gagal( __( 'Akunmu belum terhubung ke data peminjam. Hubungi petugas.', 'pikat-pinjam-alat' ) );
 	}
 	return (int) $orang->id;
+}
+
+/** Kalimat di atas katalog. Bentuknya sama dengan Penahanan\sebab(), supaya tombol Pinjam ikut hilang. */
+function sebab_belum_diterima( object $pendaftaran ): array {
+	return array(
+		array(
+			'kode' => 'pendaftaran',
+			'teks' => 'ditolak' === $pendaftaran->status
+				? __( 'Pendaftaranmu ditolak petugas. Lihat alasannya di Pinjaman saya, lalu perbaiki datamu.', 'pikat-pinjam-alat' )
+				: __( 'Pendaftaranmu menunggu petugas. Kamu sudah bisa melihat barang, tapi belum bisa mengajukan.', 'pikat-pinjam-alat' ),
+		),
+	);
 }
 
 /** @return array<int, int> ID jenis => jumlah, dari isian bertingkat di form atau alamat. */
@@ -101,6 +120,33 @@ function tangani_minta_waktu(): void {
 		},
 		Admin\alamat( 'pinjaman-saya' ),
 		Admin\alamat( 'pinjaman-saya', array( 'tampil' => 'tambah-waktu', 'id' => $id ) ),
+		$isian
+	);
+}
+
+/** @param bool $dengan_akun Form Daftar juga mengisi nama pengguna. Kata sandinya dibaca terpisah. */
+function kiriman_data_diri( bool $dengan_akun = false ): array {
+	$kiriman = Admin\kiriman_daftar( 'daftar' );
+	$hasil   = array();
+	foreach ( array( ...Pendaftaran\DATA_DIRI, ...( $dengan_akun ? array( 'username' ) : array() ) ) as $kunci ) {
+		$hasil[ $kunci ] = Teks\bersihkan( $kiriman[ $kunci ] ?? '' );
+	}
+	return $hasil;
+}
+
+/** Yang diperbaiki selalu milik akun yang login. */
+function tangani_perbaiki_daftar(): void {
+	Admin\pastikan_boleh( 'pikat_perbaiki_daftar', 'pikat_ajukan' );
+	$isian = array( 'daftar' => kiriman_data_diri() );
+
+	Admin\selesaikan(
+		'pikat_perbaiki_daftar',
+		static function () use ( $isian ): string {
+			Pendaftaran\perbaiki( get_current_user_id(), $isian['daftar'] );
+			return __( 'Datamu terkirim lagi. Tunggu petugas memeriksanya.', 'pikat-pinjam-alat' );
+		},
+		Admin\alamat( 'pinjaman-saya' ),
+		Admin\alamat( 'pinjaman-saya', array( 'tampil' => 'perbaiki' ) ),
 		$isian
 	);
 }
