@@ -50,7 +50,7 @@ function halaman_unit(): void {
 }
 
 function alamat_jenis( int $id, string $tampil = 'jenis' ): string {
-	return alamat( 'pikat-unit', array( 'tampil' => $tampil, 'id' => $id ) );
+	return alamat( 'barang', array( 'tampil' => $tampil, 'id' => $id ) );
 }
 
 function tampilkan_daftar_jenis(): void {
@@ -63,22 +63,18 @@ function tampilkan_daftar_jenis(): void {
 	?>
 	<div class="wrap pikat">
 		<h1 class="wp-heading-inline"><?php esc_html_e( 'Barang', 'pikat-pinjam-alat' ); ?></h1>
-		<a class="page-title-action" href="<?php echo esc_url( alamat( 'pikat-unit', array( 'tampil' => 'tambah-jenis' ) ) ); ?>"><?php esc_html_e( 'Tambah jenis', 'pikat-pinjam-alat' ); ?></a>
-		<a class="page-title-action" href="<?php echo esc_url( alamat( 'pikat-unit', array( 'tampil' => 'tambah' ) ) ); ?>"><?php esc_html_e( 'Tambah unit', 'pikat-pinjam-alat' ); ?></a>
-		<a class="page-title-action" href="<?php echo esc_url( alamat( 'pikat-unit', array( 'tampil' => 'kategori' ) ) ); ?>"><?php esc_html_e( 'Kategori', 'pikat-pinjam-alat' ); ?></a>
+		<a class="page-title-action" href="<?php echo esc_url( alamat( 'barang', array( 'tampil' => 'tambah-jenis' ) ) ); ?>"><?php esc_html_e( 'Tambah jenis', 'pikat-pinjam-alat' ); ?></a>
+		<a class="page-title-action" href="<?php echo esc_url( alamat( 'barang', array( 'tampil' => 'tambah' ) ) ); ?>"><?php esc_html_e( 'Tambah unit', 'pikat-pinjam-alat' ); ?></a>
+		<a class="page-title-action" href="<?php echo esc_url( alamat( 'barang', array( 'tampil' => 'kategori' ) ) ); ?>"><?php esc_html_e( 'Kategori', 'pikat-pinjam-alat' ); ?></a>
 		<hr class="wp-header-end">
 		<?php tampilkan_pesan(); ?>
 
 		<ul class="subsubsub">
-			<li><a href="<?php echo esc_url( alamat( 'pikat-unit' ) ); ?>" <?php echo $arsip ? '' : 'class="current" aria-current="page"'; ?>><?php esc_html_e( 'Dipakai', 'pikat-pinjam-alat' ); ?></a> |</li>
-			<li><a href="<?php echo esc_url( alamat( 'pikat-unit', array( 'saring' => 'arsip' ) ) ); ?>" <?php echo $arsip ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e( 'Arsip', 'pikat-pinjam-alat' ); ?></a></li>
+			<li><a href="<?php echo esc_url( alamat( 'barang' ) ); ?>" <?php echo $arsip ? '' : 'class="current" aria-current="page"'; ?>><?php esc_html_e( 'Dipakai', 'pikat-pinjam-alat' ); ?></a> |</li>
+			<li><a href="<?php echo esc_url( alamat( 'barang', array( 'saring' => 'arsip' ) ) ); ?>" <?php echo $arsip ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e( 'Arsip', 'pikat-pinjam-alat' ); ?></a></li>
 		</ul>
 
-		<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="pikat-cari">
-			<input type="hidden" name="page" value="pikat-unit">
-			<?php if ( $arsip ) : ?>
-				<input type="hidden" name="saring" value="arsip">
-			<?php endif; ?>
+		<?php buka_form_cari( 'barang', $arsip ? array( 'saring' => 'arsip' ) : array() ); ?>
 			<label class="screen-reader-text" for="pikat-cari"><?php esc_html_e( 'Cari nama, merek, kategori, atau nomor unit', 'pikat-pinjam-alat' ); ?></label>
 			<input type="search" id="pikat-cari" name="cari" value="<?php echo esc_attr( $cari ); ?>" placeholder="<?php esc_attr_e( 'Nama atau nomor unit', 'pikat-pinjam-alat' ); ?>">
 			<button type="submit" class="button"><?php esc_html_e( 'Cari', 'pikat-pinjam-alat' ); ?></button>
@@ -122,7 +118,7 @@ function tampilkan_daftar_jenis(): void {
 							<?php
 							tombol( alamat_jenis( (int) $jenis->id ), __( 'Lihat unit', 'pikat-pinjam-alat' ) );
 							if ( ! $arsip ) {
-								tombol( alamat( 'pikat-unit', array( 'tampil' => 'tambah', 'jenis_id' => $jenis->id ) ), __( 'Tambah unit', 'pikat-pinjam-alat' ) );
+								tombol( alamat( 'barang', array( 'tampil' => 'tambah', 'jenis_id' => $jenis->id ) ), __( 'Tambah unit', 'pikat-pinjam-alat' ) );
 							}
 							?>
 						</div>
@@ -156,7 +152,7 @@ function gambar_jenis( object $jenis, string $ukuran = 'thumbnail' ): void {
 function jenis_atau_pesan( int $id ): ?object {
 	$jenis = Jenis\ambil( $id );
 	if ( ! $jenis ) {
-		tampilkan_tidak_ditemukan( __( 'Jenis tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'pikat-unit' ) );
+		tampilkan_tidak_ditemukan( __( 'Jenis tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'barang' ) );
 	}
 	return $jenis;
 }
@@ -173,7 +169,7 @@ function tampilkan_jenis( int $id ): void {
 	<div class="wrap pikat">
 		<h1><?php echo esc_html( $jenis->nama ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'pikat-unit' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar barang', 'pikat-pinjam-alat' ); ?></a></p>
+		<p><a href="<?php echo esc_url( alamat( 'barang' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar barang', 'pikat-pinjam-alat' ); ?></a></p>
 		<?php gambar_jenis( $jenis, 'medium' ); ?>
 
 		<table class="form-table pikat-rincian">
@@ -194,7 +190,7 @@ function tampilkan_jenis( int $id ): void {
 		<?php if ( null === $jenis->diarsipkan_pada ) : ?>
 		<div class="pikat-tombol">
 			<?php
-			tombol( alamat( 'pikat-unit', array( 'tampil' => 'tambah', 'jenis_id' => $id ) ), __( 'Tambah unit', 'pikat-pinjam-alat' ), true );
+			tombol( alamat( 'barang', array( 'tampil' => 'tambah', 'jenis_id' => $id ) ), __( 'Tambah unit', 'pikat-pinjam-alat' ), true );
 			tombol( alamat_jenis( $id, 'ubah-jenis' ), __( 'Ubah jenis', 'pikat-pinjam-alat' ) );
 			if ( ! $aktif ) {
 				tombol( alamat_jenis( $id, 'arsipkan-jenis' ), __( 'Arsipkan jenis', 'pikat-pinjam-alat' ) );
@@ -228,19 +224,19 @@ function tampilkan_tabel_unit( array $daftar, array $kelengkapan, bool $jenis_ak
 		<tbody>
 			<?php foreach ( $daftar as $unit ) : ?>
 			<tr>
-				<td class="column-primary"><strong><a href="<?php echo esc_url( alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $unit->id ) ) ); ?>"><?php echo esc_html( $unit->nomor ); ?></a></strong></td>
+				<td class="column-primary"><strong><a href="<?php echo esc_url( alamat( 'barang', array( 'tampil' => 'lihat', 'id' => $unit->id ) ) ); ?>"><?php echo esc_html( $unit->nomor ); ?></a></strong></td>
 				<td data-colname="<?php esc_attr_e( 'Status', 'pikat-pinjam-alat' ); ?>"><?php label_status( Status\hitung( $unit ) ); ?></td>
 				<td data-colname="<?php esc_attr_e( 'Tempat asal', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( $unit->tempat_asal ); ?></td>
 				<td data-colname="<?php esc_attr_e( 'Kelengkapan', 'pikat-pinjam-alat' ); ?>"><?php echo esc_html( ringkas_kelengkapan( $kelengkapan[ (int) $unit->id ] ?? array() ) ); ?></td>
 				<td data-colname="<?php esc_attr_e( 'Aksi', 'pikat-pinjam-alat' ); ?>">
 					<div class="pikat-tombol">
 						<?php
-						tombol( alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $unit->id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
+						tombol( alamat( 'barang', array( 'tampil' => 'lihat', 'id' => $unit->id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
 						if ( null === $unit->diarsipkan_pada ) {
-							tombol( alamat( 'pikat-unit', array( 'tampil' => 'ubah', 'id' => $unit->id ) ), __( 'Ubah', 'pikat-pinjam-alat' ) );
+							tombol( alamat( 'barang', array( 'tampil' => 'ubah', 'id' => $unit->id ) ), __( 'Ubah', 'pikat-pinjam-alat' ) );
 						}
 						if ( $jenis_aktif ) {
-							tombol( alamat( 'pikat-unit', array( 'tampil' => 'tambah', 'dari' => $unit->id ) ), __( 'Duplikat', 'pikat-pinjam-alat' ) );
+							tombol( alamat( 'barang', array( 'tampil' => 'tambah', 'dari' => $unit->id ) ), __( 'Duplikat', 'pikat-pinjam-alat' ) );
 						}
 						?>
 					</div>
@@ -353,7 +349,7 @@ function tampilkan_form_jenis( int $id ): void {
 			</table>
 			<p class="submit">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Simpan jenis', 'pikat-pinjam-alat' ); ?></button>
-				<a class="button" href="<?php echo esc_url( $id ? alamat_jenis( $id ) : alamat( 'pikat-unit' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
+				<a class="button" href="<?php echo esc_url( $id ? alamat_jenis( $id ) : alamat( 'barang' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
 			</p>
 		<?php tutup_form(); ?>
 	</div>

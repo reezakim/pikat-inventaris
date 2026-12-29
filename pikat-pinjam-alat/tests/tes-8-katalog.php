@@ -8,6 +8,7 @@ namespace Pikat\Tes;
 use Pikat\Admin;
 use Pikat\Database;
 use Pikat\Foto;
+use Pikat\Halaman;
 use Pikat\Jenis;
 use Pikat\Kategori;
 use Pikat\Pinjaman;
@@ -267,6 +268,8 @@ tes( 'Daftar Barang menghitung unit tersedia tanpa kueri per baris', function ()
 		return $wpdb->num_queries - $awal;
 	};
 	dengan_media( function () use ( $hitung, $jenis ) {
+		// Halaman PIKAT ikut ditiru, supaya alamatnya terbaca dari cache seperti di situs asli.
+		wp_insert_post( array( 'import_id' => (int) get_option( Halaman\OPSI ), 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'PIKAT' ) );
 		Jenis\simpan( $jenis, isian_jenis( array( 'nama' => 'Router' ) ), gambar_tes( 'imagepng' ) );
 		wp_cache_flush();
 		$hitung();

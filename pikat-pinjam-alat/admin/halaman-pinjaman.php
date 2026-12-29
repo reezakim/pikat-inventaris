@@ -60,7 +60,7 @@ function tampilkan_daftar_pinjaman(): void {
 	?>
 	<div class="wrap pikat">
 		<h1 class="wp-heading-inline"><?php esc_html_e( 'PIKAT', 'pikat-pinjam-alat' ); ?></h1>
-		<a class="page-title-action" href="<?php echo esc_url( alamat( 'pikat', array( 'tampil' => 'serahkan' ) ) ); ?>"><?php esc_html_e( 'Serahkan alat', 'pikat-pinjam-alat' ); ?></a>
+		<a class="page-title-action" href="<?php echo esc_url( alamat( 'meja', array( 'tampil' => 'serahkan' ) ) ); ?>"><?php esc_html_e( 'Serahkan alat', 'pikat-pinjam-alat' ); ?></a>
 		<hr class="wp-header-end">
 		<?php tampilkan_pesan(); ?>
 
@@ -73,24 +73,20 @@ function tampilkan_daftar_pinjaman(): void {
 		?>
 
 		<ul class="subsubsub">
-			<li><a href="<?php echo esc_url( alamat( 'pikat' ) ); ?>" <?php echo '' === $saring ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e( 'Semua', 'pikat-pinjam-alat' ); ?> <span class="count">(<?php echo count( $semua ); ?>)</span></a></li>
+			<li><a href="<?php echo esc_url( alamat( 'meja' ) ); ?>" <?php echo '' === $saring ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e( 'Semua', 'pikat-pinjam-alat' ); ?> <span class="count">(<?php echo count( $semua ); ?>)</span></a></li>
 			<?php foreach ( $hitungan as $kode => $jumlah ) : ?>
-			<li>| <a href="<?php echo esc_url( alamat( 'pikat', array( 'saring' => $kode ) ) ); ?>" <?php echo $kode === $saring ? 'class="current" aria-current="page"' : ''; ?>><?php echo esc_html( Status\nama( $kode ) ); ?> <span class="count">(<?php echo (int) $jumlah; ?>)</span></a></li>
+			<li>| <a href="<?php echo esc_url( alamat( 'meja', array( 'saring' => $kode ) ) ); ?>" <?php echo $kode === $saring ? 'class="current" aria-current="page"' : ''; ?>><?php echo esc_html( Status\nama( $kode ) ); ?> <span class="count">(<?php echo (int) $jumlah; ?>)</span></a></li>
 			<?php endforeach; ?>
 		</ul>
 
-		<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="pikat-cari">
-			<input type="hidden" name="page" value="pikat">
-			<?php if ( $saring ) : ?>
-				<input type="hidden" name="saring" value="<?php echo esc_attr( $saring ); ?>">
-			<?php endif; ?>
+		<?php buka_form_cari( 'meja', $saring ? array( 'saring' => $saring ) : array() ); ?>
 			<label class="screen-reader-text" for="pikat-cari"><?php esc_html_e( 'Cari unit atau peminjam', 'pikat-pinjam-alat' ); ?></label>
 			<input type="search" id="pikat-cari" name="cari" value="<?php echo esc_attr( $cari ); ?>" placeholder="<?php esc_attr_e( 'Unit atau peminjam', 'pikat-pinjam-alat' ); ?>">
 			<button type="submit" class="button"><?php esc_html_e( 'Cari', 'pikat-pinjam-alat' ); ?></button>
 		</form>
 
 		<?php if ( ! $daftar ) : ?>
-			<p class="pikat-bersih"><?php esc_html_e( 'Tidak ada yang cocok dengan pencarian atau saringan ini.', 'pikat-pinjam-alat' ); ?> <a href="<?php echo esc_url( alamat( 'pikat' ) ); ?>"><?php esc_html_e( 'Tampilkan semua', 'pikat-pinjam-alat' ); ?></a></p>
+			<p class="pikat-bersih"><?php esc_html_e( 'Tidak ada yang cocok dengan pencarian atau saringan ini.', 'pikat-pinjam-alat' ); ?> <a href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Tampilkan semua', 'pikat-pinjam-alat' ); ?></a></p>
 		<?php else : ?>
 		<table class="wp-list-table widefat striped pikat-tabel pikat-bersih">
 			<thead>
@@ -136,23 +132,23 @@ function tampilkan_daftar_pinjaman(): void {
 
 function tombol_aksi( object $unit ): void {
 	if ( null === $unit->pinjaman_id ) {
-		form_sudah_pulang( $unit, 'pikat' );
-		tombol( alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $unit->id ) ), __( 'Lihat unit', 'pikat-pinjam-alat' ) );
+		form_sudah_pulang( $unit, 'meja' );
+		tombol( alamat( 'barang', array( 'tampil' => 'lihat', 'id' => $unit->id ) ), __( 'Lihat unit', 'pikat-pinjam-alat' ) );
 		return;
 	}
 	tombol_lanjut( (int) $unit->pinjaman_id, $unit->status_pinjaman );
 	if ( in_array( $unit->kode, PERLU_DIHUBUNGI, true ) ) {
-		tombol( alamat( 'pikat', array( 'tampil' => 'tindak-lanjut', 'id' => $unit->pinjaman_id ) ), __( 'Tindak lanjut', 'pikat-pinjam-alat' ) );
+		tombol( alamat( 'meja', array( 'tampil' => 'tindak-lanjut', 'id' => $unit->pinjaman_id ) ), __( 'Tindak lanjut', 'pikat-pinjam-alat' ) );
 	}
-	tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $unit->pinjaman_id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
+	tombol( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $unit->pinjaman_id ) ), __( 'Detail', 'pikat-pinjam-alat' ) );
 }
 
 /** Langkah berikutnya menurut status pinjaman. Yang sudah selesai tidak punya langkah lagi. */
 function tombol_lanjut( int $id, string $status ): void {
 	if ( in_array( $status, Penerimaan\BISA_DITERIMA, true ) ) {
-		tombol( alamat( 'pikat', array( 'tampil' => 'terima', 'id' => $id ) ), __( 'Terima', 'pikat-pinjam-alat' ), true );
+		tombol( alamat( 'meja', array( 'tampil' => 'terima', 'id' => $id ) ), __( 'Terima', 'pikat-pinjam-alat' ), true );
 	} elseif ( 'diterima' === $status ) {
-		tombol( alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) ), __( 'Periksa', 'pikat-pinjam-alat' ), true );
+		tombol( alamat( 'meja', array( 'tampil' => 'periksa', 'id' => $id ) ), __( 'Periksa', 'pikat-pinjam-alat' ), true );
 	}
 }
 
@@ -179,8 +175,8 @@ function tampilkan_form_serahkan(): void {
 			<p><?php esc_html_e( 'Belum ada unit yang tersedia. Tambahkan unit, atau selesaikan dulu pinjaman yang berjalan.', 'pikat-pinjam-alat' ); ?></p>
 			<div class="pikat-tombol">
 				<?php
-				tombol( alamat( 'pikat-unit' ), __( 'Buka daftar barang', 'pikat-pinjam-alat' ) );
-				tombol( alamat( 'pikat' ), __( 'Kembali ke pinjaman', 'pikat-pinjam-alat' ) );
+				tombol( alamat( 'barang' ), __( 'Buka daftar barang', 'pikat-pinjam-alat' ) );
+				tombol( alamat( 'meja' ), __( 'Kembali ke pinjaman', 'pikat-pinjam-alat' ) );
 				?>
 			</div>
 	</div>
@@ -263,7 +259,7 @@ function tampilkan_form_serahkan(): void {
 			</table>
 			<p class="submit">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Serahkan', 'pikat-pinjam-alat' ); ?></button>
-				<a class="button" href="<?php echo esc_url( alamat( 'pikat' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
+				<a class="button" href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
 			</p>
 		<?php tutup_form(); ?>
 	</div>
@@ -293,7 +289,7 @@ function pilihan_kelengkapan( object $unit, array $daftar, array $lama ): void {
 function tampilkan_detail_pinjaman( int $id ): void {
 	$pinjaman = Pinjaman\ambil( $id );
 	if ( ! $pinjaman ) {
-		tampilkan_tidak_ditemukan( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'pikat' ) );
+		tampilkan_tidak_ditemukan( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'meja' ) );
 		return;
 	}
 	$barang = Pinjaman\kelengkapan( $id );
@@ -302,7 +298,7 @@ function tampilkan_detail_pinjaman( int $id ): void {
 	<div class="wrap pikat">
 		<h1><?php /* translators: %s: nomor unit. */ echo esc_html( sprintf( __( 'Pinjaman %s', 'pikat-pinjam-alat' ), $pinjaman->nomor ) ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'pikat' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
+		<p><a href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
 
 		<table class="form-table pikat-rincian">
 			<?php
@@ -314,7 +310,7 @@ function tampilkan_detail_pinjaman( int $id ): void {
 			if ( $orang ) {
 				baris_rincian(
 					__( 'Data peminjam', 'pikat-pinjam-alat' ),
-					static fn() => printf( '<a href="%s">%s</a>', esc_url( alamat( 'pikat-peminjam', array( 'tampil' => 'lihat', 'id' => $orang->id ) ) ), esc_html( Peminjam\sebutan( $orang->nama, $orang->kelompok ) ) )
+					static fn() => printf( '<a href="%s">%s</a>', esc_url( alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $orang->id ) ) ), esc_html( Peminjam\sebutan( $orang->nama, $orang->kelompok ) ) )
 				);
 			}
 			baris_rincian( __( 'Keperluan', 'pikat-pinjam-alat' ), $pinjaman->keperluan );
@@ -365,7 +361,7 @@ function tampilkan_detail_pinjaman( int $id ): void {
 			echo '<h2>' . esc_html__( 'Tindak lanjut', 'pikat-pinjam-alat' ) . '</h2>';
 			tampilkan_riwayat_tindak_lanjut( $id );
 			echo '<p>';
-			tombol( alamat( 'pikat', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) ), __( 'Tindak lanjut', 'pikat-pinjam-alat' ) );
+			tombol( alamat( 'meja', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) ), __( 'Tindak lanjut', 'pikat-pinjam-alat' ) );
 			echo '</p>';
 		}
 		if ( ! $orang ) {
@@ -376,7 +372,7 @@ function tampilkan_detail_pinjaman( int $id ): void {
 			?>
 			<h2><?php esc_html_e( 'Unit tidak kembali', 'pikat-pinjam-alat' ); ?></h2>
 			<p><?php esc_html_e( 'Kalau peminjamnya sudah dihubungi dan unitnya memang tidak ketemu.', 'pikat-pinjam-alat' ); ?></p>
-			<p><?php tombol( alamat( 'pikat', array( 'tampil' => 'hilang', 'id' => $id ) ), __( 'Nyatakan hilang', 'pikat-pinjam-alat' ) ); ?></p>
+			<p><?php tombol( alamat( 'meja', array( 'tampil' => 'hilang', 'id' => $id ) ), __( 'Nyatakan hilang', 'pikat-pinjam-alat' ) ); ?></p>
 			<?php
 			tampilkan_form_batal( $pinjaman );
 		}
@@ -400,7 +396,7 @@ function tampilkan_form_hubungkan( int $id ): void {
 		printf( '<p><button type="submit" class="button">%s</button></p>', esc_html__( 'Hubungkan', 'pikat-pinjam-alat' ) );
 	} else {
 		echo '<p>';
-		tombol( alamat( 'pikat-peminjam', array( 'tampil' => 'tambah' ) ), __( 'Tambah peminjam dulu', 'pikat-pinjam-alat' ) );
+		tombol( alamat( 'peminjam', array( 'tampil' => 'tambah' ) ), __( 'Tambah peminjam dulu', 'pikat-pinjam-alat' ) );
 		echo '</p>';
 	}
 	tutup_form();
@@ -431,7 +427,7 @@ function tampilkan_form_hilang( int $id ): void {
 
 		<h2><?php esc_html_e( 'Usaha menghubungi', 'pikat-pinjam-alat' ); ?></h2>
 		<?php tampilkan_riwayat_tindak_lanjut( $id ); ?>
-		<p><?php tombol( alamat( 'pikat', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) ), __( 'Tindak lanjut', 'pikat-pinjam-alat' ) ); ?></p>
+		<p><?php tombol( alamat( 'meja', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) ), __( 'Tindak lanjut', 'pikat-pinjam-alat' ) ); ?></p>
 
 		<?php buka_form( 'pikat_nyatakan_hilang', array( 'id' => $id ) ); ?>
 			<p>
@@ -440,7 +436,7 @@ function tampilkan_form_hilang( int $id ): void {
 			</p>
 			<div class="pikat-tombol">
 				<button type="submit" class="button pikat-bahaya"><?php esc_html_e( 'Ya, nyatakan hilang', 'pikat-pinjam-alat' ); ?></button>
-				<?php tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
+				<?php tombol( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
 			</div>
 		<?php tutup_form(); ?>
 	</div>

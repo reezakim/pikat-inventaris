@@ -13,7 +13,7 @@ function tampilkan_halaman_tempat(): void {
 	$id     = angka_alamat( 'id' );
 	$tempat = $id ? Tempat\ambil( $id ) : null;
 	if ( $id && ! $tempat ) {
-		tampilkan_tidak_ditemukan( __( 'Tempat tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'pikat-tempat' ) );
+		tampilkan_tidak_ditemukan( __( 'Tempat tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'tempat' ) );
 		return;
 	}
 
@@ -48,7 +48,7 @@ function tampilkan_halaman_tempat(): void {
 			<p class="submit">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Simpan tempat', 'pikat-pinjam-alat' ); ?></button>
 				<?php if ( $tempat ) : ?>
-					<a class="button" href="<?php echo esc_url( alamat( 'pikat-tempat' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
+					<a class="button" href="<?php echo esc_url( alamat( 'tempat' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
 				<?php endif; ?>
 			</p>
 		<?php tutup_form(); ?>
@@ -70,7 +70,7 @@ function tampilkan_halaman_tempat(): void {
 				<tr>
 					<td class="column-primary"><strong><?php echo esc_html( $baris->nama ); ?></strong></td>
 					<td data-colname="<?php esc_attr_e( 'Status', 'pikat-pinjam-alat' ); ?>"><?php echo (int) $baris->aktif ? esc_html__( 'Dipakai', 'pikat-pinjam-alat' ) : esc_html__( 'Tidak dipakai lagi', 'pikat-pinjam-alat' ); ?></td>
-					<td data-colname="<?php esc_attr_e( 'Aksi', 'pikat-pinjam-alat' ); ?>"><a class="button" href="<?php echo esc_url( alamat( 'pikat-tempat', array( 'id' => $baris->id ) ) ); ?>"><?php esc_html_e( 'Ubah', 'pikat-pinjam-alat' ); ?></a></td>
+					<td data-colname="<?php esc_attr_e( 'Aksi', 'pikat-pinjam-alat' ); ?>"><a class="button" href="<?php echo esc_url( alamat( 'tempat', array( 'id' => $baris->id ) ) ); ?>"><?php esc_html_e( 'Ubah', 'pikat-pinjam-alat' ); ?></a></td>
 				</tr>
 				<?php endforeach; ?>
 			</tbody>

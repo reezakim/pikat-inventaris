@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       PIKAT Pinjam Alat
  * Description:       Mencatat siapa membawa alat apa, kembali di mana, dan kelengkapannya masih utuh atau tidak.
- * Version:           0.7.0
+ * Version:           0.8.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * License:           GPLv2 or later
@@ -14,7 +14,7 @@ namespace Pikat;
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIKAT_VERSI', '0.7.0' );
+define( 'PIKAT_VERSI', '0.8.0' );
 define( 'PIKAT_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/gagal.php';
@@ -31,22 +31,18 @@ require_once __DIR__ . '/includes/peminjam.php';
 require_once __DIR__ . '/includes/pinjaman.php';
 require_once __DIR__ . '/includes/penerimaan.php';
 require_once __DIR__ . '/includes/tindak-lanjut.php';
+require_once __DIR__ . '/includes/halaman.php';
+require_once __DIR__ . '/includes/masuk.php';
 require_once __DIR__ . '/includes/pemasangan.php';
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\Pemasangan\\aktifkan' );
 add_action( 'plugins_loaded', __NAMESPACE__ . '\\Database\\perbarui_struktur' );
 
-// Pengunjung biasa tidak butuh kode dashboard, jadi tidak perlu ikut dimuat.
+add_action( 'init', __NAMESPACE__ . '\\Halaman\\siapkan', 20 );
+// Setelah redirect_canonical(), supaya yang disiapkan hanya halaman yang jadi ditampilkan.
+add_action( 'template_redirect', __NAMESPACE__ . '\\Halaman\\buka', 20 );
+add_filter( 'wp_login_errors', __NAMESPACE__ . '\\Masuk\\kembalikan', 10, 2 );
+
 if ( is_admin() ) {
-	require_once __DIR__ . '/admin/bantuan.php';
-	require_once __DIR__ . '/admin/aksi.php';
-	require_once __DIR__ . '/admin/halaman-pinjaman.php';
-	require_once __DIR__ . '/admin/halaman-penerimaan.php';
-	require_once __DIR__ . '/admin/halaman-tindak-lanjut.php';
-	require_once __DIR__ . '/admin/halaman-peminjam.php';
-	require_once __DIR__ . '/admin/halaman-jenis.php';
-	require_once __DIR__ . '/admin/halaman-kategori.php';
-	require_once __DIR__ . '/admin/halaman-unit.php';
-	require_once __DIR__ . '/admin/halaman-tempat.php';
-	require_once __DIR__ . '/admin/menu.php';
+	Halaman\muat_kode_petugas();
 }

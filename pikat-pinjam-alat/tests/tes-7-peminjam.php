@@ -349,7 +349,7 @@ tes( 'Tanpa nomor WhatsApp atau tanpa data peminjam, petugas diberi langkah beri
 	$id   = pinjaman_telat( array( 'peminjam_nama' => 'Andi Contoh' ) );
 	$html = halaman_tindak_lanjut( $id );
 	sama( true, str_contains( $html, 'Nomor WhatsApp Andi Contoh belum diisi.' ) );
-	sama( true, str_contains( $html, 'page=pikat-peminjam' ) );
+	sama( true, str_contains( $html, 'bagian=peminjam' ) );
 	atur_pinjaman( $id, array( 'peminjam_id' => null ) );
 	$html = halaman_tindak_lanjut( $id );
 	sama( true, str_contains( $html, 'belum terhubung' ) );

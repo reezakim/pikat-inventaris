@@ -5,15 +5,16 @@
 
 namespace Pikat\Admin;
 
+use Pikat\Halaman;
 use Pikat\Status;
 use Pikat\Teks;
 use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
 
-/** Alamat halaman PIKAT di dashboard. */
-function alamat( string $halaman, array $tambahan = array() ): string {
-	return add_query_arg( array( 'page' => $halaman ) + $tambahan, admin_url( 'admin.php' ) );
+/** Alamat satu bagian di halaman situs PIKAT: meja, barang, peminjam, atau tempat. */
+function alamat( string $bagian, array $tambahan = array() ): string {
+	return Halaman\alamat( $bagian, $tambahan );
 }
 
 /** Membaca angka dari alamat. Hanya untuk memilih tampilan, tidak mengubah data. */
@@ -54,14 +55,13 @@ function ambil_titipan(): array {
 function tampilkan_pesan(): void {
 	$titipan = ambil_titipan();
 	if ( $titipan ) {
-		wp_admin_notice(
-			esc_html( $titipan['teks'] ),
-			array(
-				'type'        => $titipan['jenis'],
-				'dismissible' => true,
-			)
-		);
+		kotak_pesan( $titipan['jenis'], $titipan['teks'] );
 	}
+}
+
+/** @param string $jenis success, warning, atau error. */
+function kotak_pesan( string $jenis, string $teks ): void {
+	printf( '<div class="pikat-pesan pikat-pesan-%s" role="%s"><p>%s</p></div>', esc_attr( $jenis ), 'error' === $jenis ? 'alert' : 'status', esc_html( $teks ) );
 }
 
 /** Isian yang tadi gagal disimpan, hanya untuk form yang sama. */
@@ -86,6 +86,19 @@ function buka_form( string $aksi, array $tersembunyi = array(), bool $berkas = f
 		foreach ( $tersembunyi as $nama => $nilai ) {
 			printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $nama ), esc_attr( (string) $nilai ) );
 		}
+}
+
+/**
+ * Pembuka form yang hanya memilih tampilan, misalnya pencarian. Browser membuang isi
+ * alamat setelah tanda tanya, padahal di tautan polos di situlah nomor halamannya.
+ */
+function buka_form_cari( string $bagian, array $tambahan = array(), string $kelas = 'pikat-cari' ): void {
+	$pecahan = explode( '?', alamat( $bagian, $tambahan ), 2 );
+	printf( '<form method="get" action="%s"%s>', esc_url( $pecahan[0] ), $kelas ? ' class="' . esc_attr( $kelas ) . '"' : '' );
+	wp_parse_str( $pecahan[1] ?? '', $isian );
+	foreach ( $isian as $nama => $nilai ) {
+		printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $nama ), esc_attr( $nilai ) );
+	}
 }
 
 function tutup_form(): void {

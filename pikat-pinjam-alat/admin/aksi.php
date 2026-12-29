@@ -9,6 +9,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Gagal;
+use Pikat\Halaman;
 use Pikat\Jenis;
 use Pikat\Kategori;
 use Pikat\Peminjam;
@@ -52,21 +53,29 @@ function daftar_aksi(): array {
 		'pikat_terima_susulan'     => __NAMESPACE__ . '\\tangani_terima_susulan',
 		'pikat_tutup'              => __NAMESPACE__ . '\\tangani_tutup',
 		'pikat_periksa'            => __NAMESPACE__ . '\\tangani_periksa',
+		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
 	);
 }
 
 foreach ( daftar_aksi() as $nama_aksi => $penangan ) {
 	add_action( 'admin_post_' . $nama_aksi, $penangan );
+	add_action( 'admin_post_nopriv_' . $nama_aksi, __NAMESPACE__ . '\\minta_masuk' );
+}
+
+/** Loginnya habis selagi form terbuka. Tanpa ini petugas hanya melihat halaman kosong. */
+function minta_masuk(): never {
+	wp_safe_redirect( alamat( 'meja', array( 'masuk' => 'habis' ) ) );
+	exit;
 }
 
 /** Langkah 1 dan 2: hak akses, lalu nonce (H-2). */
-function pastikan_boleh( string $aksi ): void {
-	pastikan_akses();
+function pastikan_boleh( string $aksi, string $izin = 'pikat_kelola' ): void {
+	pastikan_akses( $izin );
 	check_admin_referer( $aksi );
 }
 
-function pastikan_akses(): void {
-	if ( ! current_user_can( 'pikat_kelola' ) ) {
+function pastikan_akses( string $izin = 'pikat_kelola' ): void {
+	if ( ! current_user_can( $izin ) ) {
 		wp_die(
 			esc_html__( 'Akunmu tidak punya izin mengelola PIKAT.', 'pikat-pinjam-alat' ),
 			esc_html__( 'Tidak punya izin', 'pikat-pinjam-alat' ),
@@ -189,6 +198,23 @@ function angka( mixed $nilai ): int {
 	return is_scalar( $nilai ) ? max( 0, (int) $nilai ) : 0;
 }
 
+/** Hanya administrator, karena yang dibuat adalah halaman situs. */
+function tangani_buat_halaman(): void {
+	pastikan_boleh( 'pikat_buat_halaman', 'manage_options' );
+	$menu = admin_url( 'admin.php?page=pikat' );
+	selesaikan(
+		'pikat_buat_halaman',
+		static function (): string {
+			if ( ! Halaman\buat() ) {
+				throw new Gagal( __( 'Halaman PIKAT belum bisa dibuat. Coba lagi sebentar.', 'pikat-pinjam-alat' ) );
+			}
+			return __( 'Halaman PIKAT dibuat.', 'pikat-pinjam-alat' );
+		},
+		$menu,
+		$menu
+	);
+}
+
 function tangani_simpan_tempat(): void {
 	pastikan_boleh( 'pikat_simpan_tempat' );
 
@@ -206,8 +232,8 @@ function tangani_simpan_tempat(): void {
 			/* translators: %s: nama tempat. */
 			return sprintf( __( 'Tempat "%s" disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
 		},
-		alamat( 'pikat-tempat' ),
-		alamat( 'pikat-tempat', $id ? array( 'id' => $id ) : array() ),
+		alamat( 'tempat' ),
+		alamat( 'tempat', $id ? array( 'id' => $id ) : array() ),
 		$isian
 	);
 }
@@ -242,7 +268,7 @@ function tangani_simpan_unit(): void {
 			return sprintf( __( 'Unit %s disimpan.', 'pikat-pinjam-alat' ), $isian['nomor'] );
 		},
 		alamat_jenis( $isian['jenis_id'] ),
-		alamat( 'pikat-unit', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah', 'jenis_id' => $isian['jenis_id'] ) ),
+		alamat( 'barang', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah', 'jenis_id' => $isian['jenis_id'] ) ),
 		$isian
 	);
 }
@@ -252,7 +278,7 @@ function tangani_simpan_jenis(): void {
 	if ( kiriman_terpotong() ) {
 		// Nonce-nya ikut hilang, jadi hanya boleh menjelaskan dan tidak menyimpan apa pun.
 		titip_pesan( 'error', pesan_foto_besar() );
-		wp_safe_redirect( wp_get_raw_referer() ? wp_get_raw_referer() : alamat( 'pikat-unit' ) );
+		wp_safe_redirect( wp_get_raw_referer() ? wp_get_raw_referer() : alamat( 'barang' ) );
 		exit;
 	}
 	check_admin_referer( 'pikat_simpan_jenis' );
@@ -277,8 +303,8 @@ function tangani_simpan_jenis(): void {
 			/* translators: %s: nama jenis. */
 			return sprintf( __( 'Jenis %s disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
 		},
-		$id ? alamat_jenis( $id ) : alamat( 'pikat-unit' ),
-		$id ? alamat_jenis( $id, 'ubah-jenis' ) : alamat( 'pikat-unit', array( 'tampil' => 'tambah-jenis' ) ),
+		$id ? alamat_jenis( $id ) : alamat( 'barang' ),
+		$id ? alamat_jenis( $id, 'ubah-jenis' ) : alamat( 'barang', array( 'tampil' => 'tambah-jenis' ) ),
 		$isian
 	);
 }
@@ -294,7 +320,7 @@ function tangani_arsipkan_jenis(): void {
 			/* translators: %s: nama jenis. */
 			return sprintf( __( '%s diarsipkan. Unit dan riwayatnya tetap bisa dilihat di Arsip.', 'pikat-pinjam-alat' ), Jenis\ambil( $id )->nama );
 		},
-		alamat( 'pikat-unit' ),
+		alamat( 'barang' ),
 		alamat_jenis( $id )
 	);
 }
@@ -315,8 +341,8 @@ function tangani_simpan_kategori(): void {
 			/* translators: %s: nama kategori. */
 			return sprintf( __( 'Kategori %s disimpan.', 'pikat-pinjam-alat' ), $isian['nama'] );
 		},
-		alamat( 'pikat-unit', $halaman ),
-		alamat( 'pikat-unit', $id ? $halaman + array( 'id' => $id ) : $halaman ),
+		alamat( 'barang', $halaman ),
+		alamat( 'barang', $id ? $halaman + array( 'id' => $id ) : $halaman ),
 		$isian
 	);
 }
@@ -324,7 +350,7 @@ function tangani_simpan_kategori(): void {
 function tangani_hapus_kategori(): void {
 	pastikan_boleh( 'pikat_hapus_kategori' );
 	$id      = kiriman_angka( 'id' );
-	$halaman = alamat( 'pikat-unit', array( 'tampil' => 'kategori' ) );
+	$halaman = alamat( 'barang', array( 'tampil' => 'kategori' ) );
 
 	selesaikan(
 		'pikat_hapus_kategori',
@@ -349,7 +375,7 @@ function tangani_arsipkan(): void {
 			return sprintf( __( '%s diarsipkan. Riwayatnya tetap bisa dibuka dari halaman jenisnya.', 'pikat-pinjam-alat' ), Unit\ambil( $id )->nomor );
 		},
 		alamat_jenis( (int) ( Unit\ambil( $id )->jenis_id ?? 0 ) ),
-		alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) )
+		alamat( 'barang', array( 'tampil' => 'lihat', 'id' => $id ) )
 	);
 }
 
@@ -384,8 +410,8 @@ function tangani_serahkan(): void {
 			/* translators: 1: nomor unit, 2: nama peminjam, 3: tenggat. */
 			return sprintf( __( '%1$s diserahkan ke %2$s sampai %3$s.', 'pikat-pinjam-alat' ), $pinjaman->nomor, $pinjaman->peminjam_nama, Waktu\tampil_kalimat( $pinjaman->tenggat ) );
 		},
-		alamat( 'pikat' ),
-		alamat( 'pikat', array( 'tampil' => 'serahkan' ) ),
+		alamat( 'meja' ),
+		alamat( 'meja', array( 'tampil' => 'serahkan' ) ),
 		$isian
 	);
 }
@@ -408,8 +434,8 @@ function tangani_simpan_peminjam(): void {
 			/* translators: %s: nama peminjam. */
 			return sprintf( __( 'Data %s disimpan.', 'pikat-pinjam-alat' ), $nama );
 		},
-		alamat( 'pikat-peminjam', $id ? array( 'tampil' => 'lihat', 'id' => $id ) : array() ),
-		alamat( 'pikat-peminjam', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah' ) ),
+		alamat( 'peminjam', $id ? array( 'tampil' => 'lihat', 'id' => $id ) : array() ),
+		alamat( 'peminjam', $id ? array( 'tampil' => 'ubah', 'id' => $id ) : array( 'tampil' => 'tambah' ) ),
 		$isian
 	);
 }
@@ -425,8 +451,8 @@ function tangani_arsipkan_peminjam(): void {
 			/* translators: %s: nama peminjam. */
 			return sprintf( __( '%s diarsipkan. Riwayatnya tetap bisa dilihat di Arsip.', 'pikat-pinjam-alat' ), Peminjam\ambil( $id )->nama );
 		},
-		alamat( 'pikat-peminjam' ),
-		alamat( 'pikat-peminjam', array( 'tampil' => 'lihat', 'id' => $id ) )
+		alamat( 'peminjam' ),
+		alamat( 'peminjam', array( 'tampil' => 'lihat', 'id' => $id ) )
 	);
 }
 
@@ -434,7 +460,7 @@ function tangani_hubungkan_peminjam(): void {
 	pastikan_boleh( 'pikat_hubungkan_peminjam' );
 	$id          = kiriman_angka( 'id' );
 	$peminjam_id = kiriman_angka( 'peminjam_id' );
-	$detail      = alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) );
+	$detail      = alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) );
 
 	selesaikan(
 		'pikat_hubungkan_peminjam',
@@ -456,7 +482,7 @@ function tangani_tindak_lanjut(): void {
 		'hasil' => kiriman_paragraf( 'hasil' ),
 		'janji' => kiriman_teks( 'janji' ),
 	);
-	$halaman = alamat( 'pikat', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) );
+	$halaman = alamat( 'meja', array( 'tampil' => 'tindak-lanjut', 'id' => $id ) );
 
 	selesaikan(
 		'pikat_tindak_lanjut',
@@ -475,7 +501,7 @@ function tangani_ubah_tenggat(): void {
 	pastikan_boleh( 'pikat_ubah_tenggat' );
 	$id     = kiriman_angka( 'id' );
 	$isian  = array( 'tenggat' => kiriman_teks( 'tenggat' ) );
-	$detail = alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) );
+	$detail = alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) );
 
 	selesaikan(
 		'pikat_ubah_tenggat',
@@ -503,8 +529,8 @@ function tangani_nyatakan_hilang(): void {
 			/* translators: %s: nomor unit. */
 			return sprintf( __( '%s dinyatakan hilang. Kalau ketemu atau dikembalikan, tekan Terima.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor );
 		},
-		alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ),
-		alamat( 'pikat', array( 'tampil' => 'hilang', 'id' => $id ) ),
+		alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) ),
+		alamat( 'meja', array( 'tampil' => 'hilang', 'id' => $id ) ),
 		$isian
 	);
 }
@@ -521,8 +547,8 @@ function tangani_batalkan(): void {
 			/* translators: %s: nomor unit. */
 			return sprintf( __( 'Pinjaman %s dibatalkan.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor );
 		},
-		alamat( 'pikat' ),
-		alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ),
+		alamat( 'meja' ),
+		alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) ),
 		$isian
 	);
 }
@@ -552,8 +578,8 @@ function tangani_terima(): void {
 			/* translators: 1: nomor unit, 2: nama tempat. */
 			return sprintf( __( '%1$s diterima di %2$s. Unitnya belum tersedia sampai diperiksa.', 'pikat-pinjam-alat' ), Pinjaman\ambil( $id )->nomor, Tempat\ambil( $isian['tempat_id'] )->nama );
 		},
-		alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) ),
-		alamat( 'pikat', array( 'tampil' => 'terima', 'id' => $id ) ),
+		alamat( 'meja', array( 'tampil' => 'periksa', 'id' => $id ) ),
+		alamat( 'meja', array( 'tampil' => 'terima', 'id' => $id ) ),
 		$isian
 	);
 }
@@ -562,7 +588,7 @@ function tangani_terima_susulan(): void {
 	pastikan_boleh( 'pikat_terima_susulan' );
 	$id      = kiriman_angka( 'id' );
 	$jumlah  = '' === kiriman_teks( 'jumlah' ) ? null : kiriman_angka( 'jumlah' );
-	$periksa = alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => kiriman_angka( 'pinjaman_id' ) ) );
+	$periksa = alamat( 'meja', array( 'tampil' => 'periksa', 'id' => kiriman_angka( 'pinjaman_id' ) ) );
 
 	selesaikan(
 		'pikat_terima_susulan',
@@ -604,8 +630,8 @@ function tangani_tutup(): void {
 				/* translators: %s: nama kelengkapan. */
 				: sprintf( __( '%s ditutup dengan pengganti.', 'pikat-pinjam-alat' ), $barang->nama );
 		},
-		alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => kiriman_angka( 'pinjaman_id' ) ) ),
-		alamat( 'pikat', array( 'tampil' => 'tutup', 'id' => $id ) ),
+		alamat( 'meja', array( 'tampil' => 'periksa', 'id' => kiriman_angka( 'pinjaman_id' ) ) ),
+		alamat( 'meja', array( 'tampil' => 'tutup', 'id' => $id ) ),
 		$isian
 	);
 }
@@ -629,17 +655,17 @@ function tangani_periksa(): void {
 				default        => sprintf( __( 'Pinjaman selesai. %s tersedia lagi.', 'pikat-pinjam-alat' ), $unit->nomor ),
 			};
 		},
-		alamat( 'pikat' ),
-		alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $id ) )
+		alamat( 'meja' ),
+		alamat( 'meja', array( 'tampil' => 'periksa', 'id' => $id ) )
 	);
 }
 
 function tangani_sudah_pulang(): void {
 	pastikan_boleh( 'pikat_sudah_pulang' );
 	$id      = kiriman_angka( 'id' );
-	$kembali = 'pikat-unit' === kiriman_teks( 'kembali' )
-		? alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) )
-		: alamat( 'pikat' );
+	$kembali = 'barang' === kiriman_teks( 'kembali' )
+		? alamat( 'barang', array( 'tampil' => 'lihat', 'id' => $id ) )
+		: alamat( 'meja' );
 
 	selesaikan(
 		'pikat_sudah_pulang',
@@ -657,7 +683,7 @@ function tangani_sudah_pulang(): void {
 function tangani_diperbaiki(): void {
 	pastikan_boleh( 'pikat_diperbaiki' );
 	$id   = kiriman_angka( 'id' );
-	$unit = alamat( 'pikat-unit', array( 'tampil' => 'lihat', 'id' => $id ) );
+	$unit = alamat( 'barang', array( 'tampil' => 'lihat', 'id' => $id ) );
 
 	selesaikan(
 		'pikat_diperbaiki',

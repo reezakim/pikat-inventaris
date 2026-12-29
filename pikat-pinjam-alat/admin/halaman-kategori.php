@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 /** @param int $id 0 untuk kategori baru. */
 function tampilkan_kategori( int $id = 0 ): void {
 	$kategori = $id ? Kategori\ambil( $id ) : null;
-	$kembali  = alamat( 'pikat-unit', array( 'tampil' => 'kategori' ) );
+	$kembali  = alamat( 'barang', array( 'tampil' => 'kategori' ) );
 	if ( $id && ! $kategori ) {
 		tampilkan_tidak_ditemukan( __( 'Kategori tidak ditemukan.', 'pikat-pinjam-alat' ), $kembali );
 		return;
@@ -24,7 +24,7 @@ function tampilkan_kategori( int $id = 0 ): void {
 	<div class="wrap pikat">
 		<h1><?php esc_html_e( 'Kategori barang', 'pikat-pinjam-alat' ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'pikat-unit' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar barang', 'pikat-pinjam-alat' ); ?></a></p>
+		<p><a href="<?php echo esc_url( alamat( 'barang' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar barang', 'pikat-pinjam-alat' ); ?></a></p>
 
 		<h2><?php echo $id ? esc_html__( 'Ubah kategori', 'pikat-pinjam-alat' ) : esc_html__( 'Tambah kategori', 'pikat-pinjam-alat' ); ?></h2>
 		<?php buka_form( 'pikat_simpan_kategori', array( 'id' => $id ) ); ?>
@@ -73,7 +73,7 @@ function tampilkan_kategori( int $id = 0 ): void {
 					<td data-colname="<?php esc_attr_e( 'Aksi', 'pikat-pinjam-alat' ); ?>">
 						<div class="pikat-tombol">
 							<?php
-							tombol( alamat( 'pikat-unit', array( 'tampil' => 'kategori', 'id' => $baris->id ) ), __( 'Ubah', 'pikat-pinjam-alat' ) );
+							tombol( alamat( 'barang', array( 'tampil' => 'kategori', 'id' => $baris->id ) ), __( 'Ubah', 'pikat-pinjam-alat' ) );
 							if ( ! (int) $baris->dipakai ) {
 								buka_form( 'pikat_hapus_kategori', array( 'id' => $baris->id ) );
 								printf( '<button type="submit" class="button pikat-bahaya">%s</button>', esc_html__( 'Hapus', 'pikat-pinjam-alat' ) );

@@ -30,7 +30,7 @@ function tampilkan_tindak_lanjut( int $id ): void {
 	<div class="wrap pikat">
 		<h1><?php echo esc_html( sprintf( $judul, $pinjaman->nomor, $pinjaman->peminjam_nama ) ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'pikat' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
+		<p><a href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
 		<p>
 			<?php
 			label_status( Status\hitung_pinjaman( $pinjaman ) );
@@ -75,7 +75,7 @@ function tampilkan_tindak_lanjut( int $id ): void {
 			</table>
 			<div class="pikat-tombol">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Simpan catatan', 'pikat-pinjam-alat' ); ?></button>
-				<?php tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $id ) ), __( 'Detail pinjaman', 'pikat-pinjam-alat' ) ); ?>
+				<?php tombol( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $id ) ), __( 'Detail pinjaman', 'pikat-pinjam-alat' ) ); ?>
 			</div>
 		<?php tutup_form(); ?>
 
@@ -90,13 +90,13 @@ function tampilkan_tombol_whatsapp( object $pinjaman ): void {
 	$orang = $pinjaman->peminjam_id ? Peminjam\ambil( (int) $pinjaman->peminjam_id ) : null;
 	if ( ! $orang ) {
 		echo '<p>' . esc_html__( 'Pinjaman ini belum terhubung ke data peminjam, jadi nomornya tidak diketahui.', 'pikat-pinjam-alat' ) . '</p>';
-		tombol( alamat( 'pikat', array( 'tampil' => 'detail', 'id' => $pinjaman->id ) ), __( 'Hubungkan di halaman detail', 'pikat-pinjam-alat' ) );
+		tombol( alamat( 'meja', array( 'tampil' => 'detail', 'id' => $pinjaman->id ) ), __( 'Hubungkan di halaman detail', 'pikat-pinjam-alat' ) );
 		return;
 	}
 	if ( null === $orang->whatsapp ) {
 		/* translators: %s: nama peminjam. */
 		echo '<p>' . esc_html( sprintf( __( 'Nomor WhatsApp %s belum diisi.', 'pikat-pinjam-alat' ), $orang->nama ) ) . '</p>';
-		tombol( alamat( 'pikat-peminjam', array( 'tampil' => null === $orang->diarsipkan_pada ? 'ubah' : 'lihat', 'id' => $orang->id ) ), __( 'Buka data peminjam', 'pikat-pinjam-alat' ) );
+		tombol( alamat( 'peminjam', array( 'tampil' => null === $orang->diarsipkan_pada ? 'ubah' : 'lihat', 'id' => $orang->id ) ), __( 'Buka data peminjam', 'pikat-pinjam-alat' ) );
 		return;
 	}
 	$pesan = TindakLanjut\pesan_whatsapp( $pinjaman, $orang->nama );

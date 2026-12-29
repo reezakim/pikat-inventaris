@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 function pinjaman_berstatus( int $id, string|array $status ): ?object {
 	$pinjaman = Pinjaman\ambil( $id );
 	if ( ! $pinjaman ) {
-		tampilkan_tidak_ditemukan( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'pikat' ) );
+		tampilkan_tidak_ditemukan( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'meja' ) );
 		return null;
 	}
 	if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
@@ -66,7 +66,7 @@ function tampilkan_form_terima( int $id ): void {
 			</table>
 			<p class="submit">
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Simpan penerimaan', 'pikat-pinjam-alat' ); ?></button>
-				<a class="button" href="<?php echo esc_url( alamat( 'pikat' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
+				<a class="button" href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Batal', 'pikat-pinjam-alat' ); ?></a>
 			</p>
 		<?php tutup_form(); ?>
 	</div>
@@ -105,7 +105,7 @@ function tampilkan_periksa( int $id ): void {
 	<div class="wrap pikat">
 		<h1><?php /* translators: %s: nomor unit. */ echo esc_html( sprintf( __( 'Periksa %s', 'pikat-pinjam-alat' ), $pinjaman->nomor ) ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<p><a href="<?php echo esc_url( alamat( 'pikat' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
+		<p><a href="<?php echo esc_url( alamat( 'meja' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar pinjaman', 'pikat-pinjam-alat' ); ?></a></p>
 		<?php if ( $pinjaman->catatan ) : ?>
 			<p><?php /* translators: %s: catatan saat alat diterima. */ echo nl2br( esc_html( sprintf( __( 'Catatan saat diterima: %s', 'pikat-pinjam-alat' ), $pinjaman->catatan ) ) ); ?></p>
 		<?php endif; ?>
@@ -132,7 +132,7 @@ function tampilkan_periksa( int $id ): void {
 								if ( 'belum_kembali' === $barang->status ) {
 									form_susulan( $barang );
 								}
-								tombol( alamat( 'pikat', array( 'tampil' => 'tutup', 'id' => $barang->id ) ), __( 'Tutup', 'pikat-pinjam-alat' ) );
+								tombol( alamat( 'meja', array( 'tampil' => 'tutup', 'id' => $barang->id ) ), __( 'Tutup', 'pikat-pinjam-alat' ) );
 								?>
 							</div>
 						</td>
@@ -185,7 +185,7 @@ function form_susulan( object $barang ): void {
 function tampilkan_form_tutup( int $barang_id ): void {
 	$barang = Penerimaan\ambil_barang( $barang_id );
 	if ( ! $barang ) {
-		tampilkan_tidak_ditemukan( __( 'Kelengkapan tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'pikat' ) );
+		tampilkan_tidak_ditemukan( __( 'Kelengkapan tidak ditemukan.', 'pikat-pinjam-alat' ), alamat( 'meja' ) );
 		return;
 	}
 	if ( ! in_array( $barang->status, array( 'belum_kembali', 'rusak' ), true ) ) {
@@ -220,7 +220,7 @@ function tampilkan_form_tutup( int $barang_id ): void {
 			</table>
 			<div class="pikat-tombol">
 				<button type="submit" class="button pikat-bahaya"><?php esc_html_e( 'Ya, tutup', 'pikat-pinjam-alat' ); ?></button>
-				<?php tombol( alamat( 'pikat', array( 'tampil' => 'periksa', 'id' => $pinjaman->id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
+				<?php tombol( alamat( 'meja', array( 'tampil' => 'periksa', 'id' => $pinjaman->id ) ), __( 'Tidak jadi', 'pikat-pinjam-alat' ) ); ?>
 			</div>
 		<?php tutup_form(); ?>
 	</div>
