@@ -9,6 +9,7 @@
 namespace Pikat\Penerimaan;
 
 use Pikat\Database;
+use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Kasus;
 use Pikat\Penahanan;
@@ -231,7 +232,7 @@ function periksa( int $pinjaman_id, string $hasil, array $isian = array(), ?stri
 	// Isian dan foto yang tertinggal saat petugas berganti ke Layak tidak dipakai.
 	$kerusakan = 'rusak' === $hasil ? Kasus\siapkan( $isian, $foto ) : null;
 
-	return Pinjaman\urus(
+	$kasus = Pinjaman\urus(
 		$pinjaman_id,
 		'diterima',
 		static function ( object $pinjaman ) use ( $hasil, $kerusakan ): int {
@@ -255,6 +256,10 @@ function periksa( int $pinjaman_id, string $hasil, array $isian = array(), ?stri
 			return null === $kerusakan ? 0 : Kasus\tulis_baru( (int) $pinjaman->unit_id, $pinjaman->nomor, $kerusakan, (int) $pinjaman->id );
 		}
 	);
+	if ( $kasus ) {
+		Email\kasus_baru( $kasus );
+	}
+	return $kasus;
 }
 
 /** Apa pun yang tidak dikenal dianggap belum beres, supaya kesalahan tidak meloloskan unit. */

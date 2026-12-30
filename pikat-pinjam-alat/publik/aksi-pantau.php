@@ -8,6 +8,7 @@ namespace Pikat\Publik;
 
 use Pikat\Admin;
 use Pikat\Kasus;
+use Pikat\Peminjam;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -50,8 +51,13 @@ function tangani_pesan_kasus(): void {
 
 	Admin\selesaikan(
 		'pikat_pesan_kasus',
-		static function () use ( $id, $isian ): string {
+		static function () use ( $id, $isian ): string|array {
 			Kasus\kirim_pesan( $id, $isian['pesan'] );
+			$kasus = Kasus\ambil( $id );
+			if ( ! Admin\bisa_membaca_pesan( Peminjam\ambil( (int) $kasus->peminjam_id ) ) ) {
+				/* translators: %s: nama peminjam. */
+				return array( 'warning', sprintf( __( 'Pesan disimpan, tapi belum bisa dibaca %s. Hubungi langsung orangnya.', 'pikat-pinjam-alat' ), $kasus->peminjam_nama ) );
+			}
 			return __( 'Pesan disimpan dan tampil di Pinjaman saya milik peminjamnya.', 'pikat-pinjam-alat' );
 		},
 		$kembali,

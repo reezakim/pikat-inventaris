@@ -9,6 +9,7 @@ namespace Pikat\Publik;
 
 use Pikat\Admin;
 use Pikat\Akun;
+use Pikat\Kasus;
 use Pikat\Peminjam;
 use Pikat\Pendaftaran;
 use Pikat\Penerimaan;
@@ -53,6 +54,7 @@ function halaman_pinjaman_saya(): void {
 	$habis     = array_filter( array_merge( array(), ...array_column( $pengajuan, 'isi' ) ), static fn( $b ) => Pengajuan\habis_pakai( $b ) && (int) $b->jumlah_disetujui > 0 );
 	$siap      = array_filter( $habis, 'Pikat\\Pengajuan\\belum_diambil' );
 	$berisi    = Stok\berisi( array_map( 'intval', array_column( $siap, 'jenis_id' ) ) );
+	$pesan     = Kasus\pesan_untuk( (int) $orang->id );
 	// Yang dikabulkan penuh sudah terlihat dari unitnya. Yang sebagian perlu disebut (J-7).
 	$dipakai   = array_map( 'intval', array_column( $berjalan, 'pengajuan_isi_id' ) );
 	foreach ( array_filter( $pengajuan, __NAMESPACE__ . '\\disetujui_sebagian' ) as $satu ) {
@@ -82,7 +84,7 @@ function halaman_pinjaman_saya(): void {
 				baris_habis_pakai( $isi, array_column( $berisi[ (int) $isi->jenis_id ] ?? array(), 'tempat' ) );
 			}
 			foreach ( $berjalan as $pinjaman ) {
-				baris_pinjaman_saya( $pinjaman, $belum[ (int) $pinjaman->id ] ?? array(), $minta[ (int) $pinjaman->id ] ?? null );
+				baris_pinjaman_saya( $pinjaman, $belum[ (int) $pinjaman->id ] ?? array(), $minta[ (int) $pinjaman->id ] ?? null, $pesan[ (int) $pinjaman->id ] ?? array() );
 			}
 			echo '</ul>';
 		}
@@ -92,7 +94,7 @@ function halaman_pinjaman_saya(): void {
 			array_walk( $ditutup, __NAMESPACE__ . '\\baris_pengajuan' );
 			array_walk( $selesai, static fn( $isi ) => baris_habis_pakai( $isi, array() ) );
 			foreach ( $lampau as $pinjaman ) {
-				baris_pinjaman_saya( $pinjaman, array() );
+				baris_pinjaman_saya( $pinjaman, array(), null, $pesan[ (int) $pinjaman->id ] ?? array() );
 			}
 			echo '</ul>';
 		}
@@ -188,8 +190,9 @@ function kalimat_pengajuan( object $pengajuan ): string {
 /**
  * @param object[]    $belum Kelengkapan yang belum beres.
  * @param object|null $minta Permintaan tambah waktu terakhir untuk pinjaman ini.
+ * @param object[]    $pesan Dari petugas. Asalnya tidak disebut, karena peminjam tidak tahu ada kasusnya (M-4).
  */
-function baris_pinjaman_saya( object $pinjaman, array $belum, ?object $minta = null ): void {
+function baris_pinjaman_saya( object $pinjaman, array $belum, ?object $minta = null, array $pesan = array() ): void {
 	$kabar = kalimat_tambah_waktu( $pinjaman, $minta );
 	?>
 	<li class="pikat-baris pikat-polos">
@@ -199,6 +202,9 @@ function baris_pinjaman_saya( object $pinjaman, array $belum, ?object $minta = n
 			<?php if ( '' !== $kabar ) : ?>
 			<p class="pikat-redup"><?php echo esc_html( $kabar ); ?></p>
 			<?php endif; ?>
+			<?php foreach ( $pesan as $satu ) : ?>
+			<p><?php /* translators: 1: kapan, 2: isi pesannya. */ echo nl2br( esc_html( sprintf( __( 'Pesan petugas, %1$s: %2$s', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $satu->dibuat_pada ), $satu->isi ) ) ); ?></p>
+			<?php endforeach; ?>
 		</div>
 		<?php
 		if ( '' === TambahWaktu\halangan( $pinjaman ) && 'menunggu' !== ( $minta->status ?? '' ) ) {

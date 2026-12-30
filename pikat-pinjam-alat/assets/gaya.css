@@ -458,6 +458,10 @@ h1 + .pikat-pesan {
 	list-style: none;
 }
 
+h2 + .pikat-kisi {
+	margin-top: 16px;
+}
+
 .pikat-barang {
 	display: flex;
 	flex-direction: column;
@@ -769,7 +773,8 @@ input[type="radio"] {
 	margin-bottom: 8px;
 }
 
-.pikat-pilihan legend {
+/* Legenda yang disembunyikan tidak ikut, karena lebar 100% membuat halamannya bisa digeser ke samping. */
+.pikat-pilihan legend:not(.pikat-sembunyi) {
 	float: left;
 	width: 100%;
 	margin: 0;

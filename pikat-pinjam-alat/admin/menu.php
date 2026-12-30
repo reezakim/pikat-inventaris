@@ -118,7 +118,7 @@ function tampilkan_form_pengaturan(): void {
 				<th scope="row"><?php esc_html_e( 'Email', 'pikat-pinjam-alat' ); ?></th>
 				<td>
 					<label><input type="checkbox" name="kirim_email" value="1" aria-describedby="pikat-email-bantuan" <?php checked( $lama['kirim_email'] ?? (bool) Pengaturan\nilai( 'pikat_kirim_email' ) ); ?>> <?php esc_html_e( 'Kirim email ke petugas dan peminjam', 'pikat-pinjam-alat' ); ?></label>
-					<p class="description" id="pikat-email-bantuan"><?php esc_html_e( 'Petugas dikirimi saat ada pengajuan atau permintaan tambah waktu, tanpa nama peminjamnya. Peminjam dikirimi saat disetujui, ditolak, tenggatnya mendekat, dan tenggatnya lewat. Email kata sandi untuk akun baru tetap dikirim walaupun ini dimatikan.', 'pikat-pinjam-alat' ); ?></p>
+					<p class="description" id="pikat-email-bantuan"><?php esc_html_e( 'Petugas dikirimi saat ada pengajuan atau permintaan tambah waktu, tanpa nama peminjamnya. Peminjam dikirimi saat disetujui, ditolak, tenggatnya mendekat, tenggatnya lewat, dan ada pesan dari petugas. Penanggung jawab dikirimi saat ada laporan kerusakan baru, tanpa nama peminjam dan kerusakannya. Email kata sandi untuk akun baru tetap dikirim walaupun ini dimatikan.', 'pikat-pinjam-alat' ); ?></p>
 				</td>
 			</tr>
 			<tr>

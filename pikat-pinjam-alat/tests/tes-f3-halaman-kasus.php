@@ -72,7 +72,8 @@ tes( 'M-4 petugas dan Penanggung jawab bisa mencatat dan mengirim pesan dari hal
 		$kirim = __NAMESPACE__ . '\\' . $kirim;
 		foreach ( array( 'pikat_catat_kasus' => 'catatan', 'pikat_pesan_kasus' => 'pesan' ) as $aksi => $isian ) {
 			$hasil = $kirim( $aksi, array( 'id' => $id, $isian => "Isi $isian $ke" ) );
-			sama( array( 'success', true ), array( $hasil['jenis'], str_contains( $hasil['tujuan'], 'bagian=kerusakan' ) && str_contains( $hasil['tujuan'], "id=$id" ) ) );
+			// Orangnya belum punya akun atau email, jadi pesannya tersimpan dengan peringatan.
+			sama( array( 'pesan' === $isian ? 'warning' : 'success', true ), array( $hasil['jenis'], str_contains( $hasil['tujuan'], 'bagian=kerusakan' ) && str_contains( $hasil['tujuan'], "id=$id" ) ) );
 			$hasil = $kirim( $aksi, array( 'id' => $id, $isian => '' ) );
 			sama( 'error', $hasil['jenis'] );
 		}

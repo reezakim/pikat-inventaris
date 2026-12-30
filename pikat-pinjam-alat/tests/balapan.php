@@ -5,7 +5,8 @@
  * meminta tambah waktu untuk pinjaman yang sama (W-1), menerima pendaftaran yang sama (P-8),
  * dan mendaftar dengan nama pengguna yang sama (P-3). Untuk stok: mengeluarkan sisa terakhir
  * (S-3), menjanjikan sisa yang sama (S-8), menyerahkan pengajuan yang sama (S-9), dan menambah
- * stok ke tempat yang belum punya baris (S-1). Terakhir, enam pemeriksa tenggat
+ * stok ke tempat yang belum punya baris (S-1). Untuk kerusakan: melaporkan unit yang sama (M-1),
+ * mengisi tempat foto terakhir (M-5), dan menutup kasus yang sama dengan hasil berbeda (M-3). Terakhir, enam pemeriksa tenggat
  * berjalan bersamaan dan setiap pinjaman hanya boleh dikirimi satu email (N-3).
  *
  * Jalankan dari folder plugin-pikat:
@@ -22,6 +23,7 @@ use Pikat\Database;
 use Pikat\Email;
 use Pikat\Jenis;
 use Pikat\Gagal;
+use Pikat\Kasus;
 use Pikat\Pemeriksa;
 use Pikat\Peminjam;
 use Pikat\Pendaftaran;
@@ -56,6 +58,9 @@ const LOMBA = array(
 	'janji'    => 'yang tersedia 0 meter',
 	'ambil'    => 'sudah diserahkan atau dilepas',
 	'tambah'   => '',
+	'lapor'    => 'sudah punya laporan kerusakan yang masih terbuka',
+	'foto'     => 'paling banyak 3 foto',
+	'tutup'    => 'sudah ditutup',
 );
 
 /** Lomba yang semua pesertanya harus berhasil. */
@@ -63,6 +68,9 @@ const SEMUA_BERHASIL = array( 'tambah' );
 
 /** Jenis habis pakai dibuat setelah Router, Laptop, dan Kabel, satu untuk tiap lomba dan ronde. */
 const JENIS_STOK = array( 'keluar' => 4, 'janji' => 4 + RONDE, 'ambil' => 4 + RONDE * 2, 'tambah' => 4 + RONDE * 3 );
+
+/** Unit untuk lomba kerusakan dibuat setelah milik Router, Laptop, dan Kabel. */
+const UNIT_KASUS = array( 'lapor' => RONDE * 3, 'foto' => RONDE * 4, 'tutup' => RONDE * 5 );
 
 /** Isi rak di awal lomba. */
 const ISI_RAK = 20;
@@ -159,6 +167,37 @@ function ambil( int $ronde ): void {
 /** Enam petugas menambah stok ke jenis dan tempat yang belum punya baris (S-1). */
 function tambah( int $ronde, int $ke ): void {
 	Stok\masuk( jenis_stok( 'tambah', $ronde ), 1, $ke );
+}
+
+const ISI_LAPORAN = array( 'kerusakan' => 'Layar pecah', 'penyebab' => 'belum_jelas' );
+
+/** Enam petugas melaporkan unit yang sama (M-1). */
+function lapor( int $ronde ): void {
+	Kasus\buka( UNIT_KASUS['lapor'] + $ronde, ISI_LAPORAN );
+}
+
+/** Kasus yang disiapkan: RONDE pertama untuk lomba foto, sisanya untuk lomba tutup. */
+function foto( int $ronde ): void {
+	tambah_foto_contoh( $ronde );
+}
+
+function cara_tutup( int $ke ): string {
+	return $ke % 2 ? 'diperbaiki' : 'tidak_diperbaiki';
+}
+
+/** Tiga petugas menutup dengan diperbaiki, tiga lainnya tidak diperbaiki (M-3). */
+function tutup( int $ronde, int $ke ): void {
+	Kasus\tutup( RONDE + $ronde, cara_tutup( $ke ), 'Petugas ' . $ke );
+}
+
+function tambah_foto_contoh( int $kasus_id ): void {
+	$berkas = wp_tempnam( 'balapan' );
+	imagejpeg( imagecreatetruecolor( 40, 30 ), $berkas );
+	try {
+		Kasus\tambah_foto( $kasus_id, $berkas );
+	} finally {
+		wp_delete_file( $berkas );
+	}
 }
 
 function mendaftar( string $username, string $identitas ): void {
@@ -306,6 +345,20 @@ function siapkan(): void {
 		);
 	}
 	siapkan_stok();
+	siapkan_kasus();
+}
+
+function siapkan_kasus(): void {
+	Unit\tambah_banyak( array( 'nomor' => 'Rusak-01', 'jenis_id' => 1, 'tempat_asal_id' => 1, 'catatan' => '', 'kelengkapan' => array() ), RONDE * 3 );
+	foreach ( array( 'foto', 'tutup' ) as $lomba ) {
+		for ( $i = 1; $i <= RONDE; $i++ ) {
+			$id = Kasus\buka( UNIT_KASUS[ $lomba ] + $i, ISI_LAPORAN );
+			if ( 'foto' === $lomba ) {
+				tambah_foto_contoh( $id );
+				tambah_foto_contoh( $id );
+			}
+		}
+	}
 }
 
 /** Dibuat paling akhir, supaya ID yang dipakai lomba lain tidak bergeser. */
@@ -364,7 +417,28 @@ function periksa_stok(): array {
 	return $salah;
 }
 
-/** Semuanya memakai unit terakhir, karena yang diperebutkan pinjamannya. */
+/** @return string[] Yang tidak sesuai di kasus dan unitnya setelah semua lomba. */
+function periksa_kasus(): array {
+	global $wpdb;
+	$salah = array();
+	for ( $ronde = 1; $ronde <= RONDE; $ronde++ ) {
+		foreach ( UNIT_KASUS as $lomba => $awal ) {
+			$baris = $wpdb->get_results( $wpdb->prepare( 'SELECT k.status, k.hasil, u.kondisi, u.diarsipkan_pada IS NOT NULL AS arsip, ( SELECT COUNT(*) FROM %i f WHERE f.kasus_id = k.id ) AS foto FROM %i k JOIN %i u ON u.id = k.unit_id WHERE k.unit_id = %d', Database\tabel( 'kasus_foto' ), Database\tabel( 'kasus' ), Database\tabel( 'unit' ), $awal + $ronde ), ARRAY_N );
+			$harus = array( 'terbuka', null, 'rusak', '0', 'foto' === $lomba ? '3' : '0' );
+			if ( 'tutup' === $lomba ) {
+				// Nomor petugasnya ada di hasil, jadi pemenangnya bisa dicocokkan dengan status dan unitnya.
+				$cara  = cara_tutup( (int) substr( $baris[0][1] ?? '', -1 ) );
+				$harus = array( $cara, $baris[0][1] ?? '', 'diperbaiki' === $cara ? 'baik' : 'rusak', 'diperbaiki' === $cara ? '0' : '1', '0' );
+			}
+			if ( array( $harus ) !== $baris ) {
+				$salah[] = "$lomba ronde $ronde: harusnya " . wp_json_encode( array( $harus ) ) . ', ternyata ' . wp_json_encode( $baris );
+			}
+		}
+	}
+	return $salah;
+}
+
+/** Semuanya memakai unit Kabel terakhir, karena yang diperebutkan pinjamannya. */
 function siapkan_pinjaman( int $orang ): void {
 	for ( $i = 1; $i <= TERLAMBAT + RONDE; $i++ ) {
 		Database\sisip(
@@ -407,7 +481,7 @@ function pimpin(): void {
 	if ( TERLAMBAT !== $surat ) {
 		\WP_CLI::error( 'Setiap pinjaman harusnya dikirimi tepat satu email.' );
 	}
-	$salah = periksa_stok();
+	$salah = array_merge( periksa_stok(), periksa_kasus() );
 	if ( $salah ) {
 		\WP_CLI::log( implode( "\n", $salah ) );
 		$beres = false;
@@ -419,7 +493,7 @@ function pimpin(): void {
 	if ( ! $beres || $harapan !== $nyata ) {
 		\WP_CLI::error( 'Jumlah barisnya harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );
 	}
-	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun, dan stok tidak pernah keluar atau dijanjikan dua kali.' );
+	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun, stok tidak pernah keluar atau dijanjikan dua kali, dan setiap laporan kerusakan hanya dibuka dan ditutup sekali.' );
 }
 
 $GLOBALS['wpdb']->prefix = PREFIX;

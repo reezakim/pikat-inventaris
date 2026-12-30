@@ -9,6 +9,7 @@
 namespace Pikat\Kasus;
 
 use Pikat\Database;
+use Pikat\Email;
 use Pikat\Foto;
 use Pikat\Gagal;
 use Pikat\Teks;
@@ -37,7 +38,9 @@ const FOTO_MAKSIMAL = 3;
  */
 function buka( int $unit_id, array $isian, ?string $foto = null ): int {
 	$data = siapkan( $isian, $foto );
-	return Unit\urus_tanpa_pinjaman( $unit_id, static fn( object $unit ): int => tulis_baru( $unit_id, $unit->nomor, $data ) );
+	$id   = Unit\urus_tanpa_pinjaman( $unit_id, static fn( object $unit ): int => tulis_baru( $unit_id, $unit->nomor, $data ) );
+	Email\kasus_baru( $id );
+	return $id;
 }
 
 /** Dipanggil sebelum transaksi, karena mengolah foto lama dan barisnya jangan ikut terkunci. */
@@ -194,7 +197,9 @@ function tambah_catatan( int $id, string $isi ): void {
 
 /** Dibaca peminjamnya di Pinjaman saya (M-4). */
 function kirim_pesan( int $id, string $isi ): void {
-	tulis_catatan( $id, Teks\wajib( $isi, __( 'Pesan', 'pikat-pinjam-alat' ), HURUF_MAKSIMAL ), true );
+	$pesan = Teks\wajib( $isi, __( 'Pesan', 'pikat-pinjam-alat' ), HURUF_MAKSIMAL );
+	tulis_catatan( $id, $pesan, true );
+	Email\pesan_kasus( $id, $pesan );
 }
 
 /** Sengaja tidak ada fungsi ubah atau hapus (M-11). */

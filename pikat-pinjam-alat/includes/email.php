@@ -11,6 +11,7 @@ namespace Pikat\Email;
 use Pikat\Database;
 use Pikat\Gagal;
 use Pikat\Halaman;
+use Pikat\Kasus;
 use Pikat\Peminjam;
 use Pikat\Pengajuan;
 use Pikat\Pengaturan;
@@ -85,9 +86,19 @@ function kirim_ke_peminjam( object $orang, string $judul, string $isi, string $o
 
 /** @return string[] Semua Petugas PIKAT, atau admin situs kalau belum ada. */
 function alamat_petugas(): array {
-	$semua = get_users( array( 'role' => 'pikat_petugas', 'fields' => array( 'user_email' ) ) );
-	$semua = array_values( array_unique( array_filter( array_column( $semua, 'user_email' ), 'is_email' ) ) );
+	$semua = alamat_role( 'pikat_petugas' );
 	return $semua ? $semua : array( (string) get_option( 'admin_email' ) );
+}
+
+/** @return string[] Kosong kalau belum ada akunnya. Sengaja tidak diganti ke admin situs (M-14). */
+function alamat_penanggung_jawab(): array {
+	return alamat_role( 'pikat_penanggung_jawab' );
+}
+
+/** @return string[] */
+function alamat_role( string $role ): array {
+	$semua = get_users( array( 'role' => $role, 'fields' => array( 'user_email' ) ) );
+	return array_values( array_unique( array_filter( array_column( $semua, 'user_email' ), 'is_email' ) ) );
 }
 
 /** Prefix-nya ikut, karena tesnya memakai tabel lain di situs yang sama. */
@@ -165,6 +176,26 @@ function waktu_diminta( int $id ): void {
 	/* translators: %s: nama jenis. */
 	$judul = sprintf( __( 'Minta tambah waktu: 1 %s', 'pikat-pinjam-alat' ), $waktu->nama_unit );
 	kirim_ke_petugas( (int) $waktu->peminjam_id, $judul, __( 'Ada yang minta tambah waktu untuk pinjamannya.', 'pikat-pinjam-alat' ) . "\n" . $judul . '.', Halaman\alamat( 'meja', array( 'tampil' => 'tambah-waktu', 'id' => $id ) ), 'tambah_waktu', $id );
+}
+
+/** Tanpa nama peminjam dan kerusakannya. Penanggung jawab membacanya setelah masuk (M-14). */
+function kasus_baru( int $id ): void {
+	$ke = menyala() ? alamat_penanggung_jawab() : array();
+	if ( ! $ke ) {
+		return;
+	}
+	$kasus = Kasus\ambil( $id );
+	/* translators: %s: unit. */
+	$judul = sprintf( __( 'Laporan kerusakan baru: %s', 'pikat-pinjam-alat' ), $kasus->nama_unit . ' ' . $kasus->nomor );
+	kirim( $ke, $judul, $judul . ".\n\n" . __( 'Lihat di:', 'pikat-pinjam-alat' ) . "\n" . Halaman\alamat( 'kerusakan', array( 'tampil' => 'lihat', 'id' => $id ) ), 'kasus', $id );
+}
+
+/** Tidak menyebut kerusakan atau kasusnya, karena peminjam memang tidak diberi tahu (M-4). */
+function pesan_kasus( int $id, string $pesan ): void {
+	$kasus = Kasus\ambil( $id );
+	/* translators: %s: unit. */
+	$judul = sprintf( __( 'Pesan petugas tentang %s', 'pikat-pinjam-alat' ), $kasus->nama_unit . ' ' . $kasus->nomor );
+	kirim_ke_peminjam( Peminjam\ambil( (int) $kasus->peminjam_id ), $judul, $judul . ":\n\n" . $pesan, 'kasus', $id );
 }
 
 /** Setelah disetujui atau ditolak. */
