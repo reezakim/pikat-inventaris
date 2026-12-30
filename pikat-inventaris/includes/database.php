@@ -28,7 +28,7 @@ function tabel( string $nama ): string {
  */
 function perbarui_struktur(): void {
 	global $wpdb;
-	if ( VERSI === get_option( 'pikat_versi_db' ) ) {
+	if ( ! perlu_diperbarui() ) {
 		return;
 	}
 	// Tepat setelah plugin diperbarui, dua orang bisa membuka situs bersamaan. Cukup satu yang mengerjakan.
@@ -38,7 +38,7 @@ function perbarui_struktur(): void {
 	try {
 		// Dibaca ulang dari database, karena bisa saja baru selesai dikerjakan orang lain.
 		wp_cache_delete( 'alloptions', 'options' );
-		if ( VERSI === get_option( 'pikat_versi_db' ) ) {
+		if ( ! perlu_diperbarui() ) {
 			return;
 		}
 		buat_tabel();
@@ -61,6 +61,15 @@ function perbarui_struktur(): void {
 	} finally {
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', nama_kunci_pembaruan() ) );
 	}
+}
+
+/**
+ * Dibandingkan sebagai angka. Kalau versi plugin yang lebih lama dipasang lagi, strukturnya
+ * sudah lebih baru dan tidak boleh disentuh. Kalau catatan versinya ikut turun, langkah
+ * migrasi yang sudah pernah jalan akan terulang (U-6).
+ */
+function perlu_diperbarui(): bool {
+	return (int) get_option( 'pikat_versi_db' ) < (int) VERSI;
 }
 
 /** GET_LOCK() berlaku untuk seluruh server database, jadi namanya harus khas untuk situs ini. */

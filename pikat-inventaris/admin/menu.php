@@ -6,6 +6,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Halaman;
+use Pikat\HapusData;
 use Pikat\Jenis;
 use Pikat\Kop;
 use Pikat\Pendaftaran;
@@ -148,6 +149,35 @@ function tampilkan_form_pengaturan(): void {
 	echo '<p>' . esc_html( sprintf( __( 'Dikirim ke %s untuk mengecek apakah server situsmu bisa mengirim email.', 'pikat-inventaris' ), wp_get_current_user()->user_email ) ) . '</p>';
 	buka_form( 'pikat_email_percobaan' );
 	printf( '<p><button type="submit" class="button">%s</button></p>', esc_html__( 'Kirim email percobaan', 'pikat-inventaris' ) );
+	tutup_form();
+
+	tampilkan_form_hapus_data();
+}
+
+/** Jumlahnya ditulis, supaya admin tahu seberapa banyak yang akan hilang sebelum mencentang (U-5). */
+function tampilkan_form_hapus_data(): void {
+	$jumlah = HapusData\jumlah();
+	echo '<h2>' . esc_html__( 'Hapus data', 'pikat-inventaris' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Menonaktifkan atau menghapus plugin tidak menghapus datanya, jadi bisa dilanjutkan setelah plugin dipasang lagi. Centang pilihan ini hanya kalau semua datanya memang tidak dibutuhkan lagi.', 'pikat-inventaris' ) . '</p>';
+	buka_form( 'pikat_simpan_hapus_data' );
+	?>
+		<p><label><input type="checkbox" name="hapus_data" value="1" aria-describedby="pikat-hapus-bantuan" <?php checked( HapusData\menyala() ); ?>> <?php esc_html_e( 'Hapus semua data PIKAT saat plugin ini dihapus', 'pikat-inventaris' ); ?></label></p>
+		<div id="pikat-hapus-bantuan">
+			<p class="description">
+				<?php
+				/* translators: 1: jumlah unit, 2: jumlah pinjaman. */
+				echo esc_html( sprintf( __( 'Sekarang ada %1$d unit dan %2$d pinjaman, termasuk yang sudah selesai dan diarsipkan.', 'pikat-inventaris' ), $jumlah['unit'], $jumlah['pinjaman'] ) );
+				if ( is_multisite() ) {
+					echo ' ' . esc_html__( 'Pilihan ini hanya berlaku untuk situs ini.', 'pikat-inventaris' );
+				}
+				?>
+			</p>
+			<p class="description"><?php esc_html_e( 'Yang ikut terhapus: tempat, barang, unit, stok, data peminjam, pinjaman, pengajuan, pendaftaran, laporan kerusakan beserta fotonya, foto barang yang diunggah lewat PIKAT, log, pengaturan, dan ketiga role PIKAT. Halaman PIKAT dipindah ke Tempat Sampah.', 'pikat-inventaris' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Akun WordPress milik orangnya tidak dihapus, hanya izin PIKAT-nya yang dicabut.', 'pikat-inventaris' ); ?></p>
+			<p class="description"><strong><?php esc_html_e( 'Ini tidak bisa dibatalkan. Cadangkan databasenya dulu.', 'pikat-inventaris' ); ?></strong></p>
+		</div>
+		<p><button type="submit" class="button"><?php esc_html_e( 'Simpan pilihan hapus data', 'pikat-inventaris' ); ?></button></p>
+	<?php
 	tutup_form();
 }
 

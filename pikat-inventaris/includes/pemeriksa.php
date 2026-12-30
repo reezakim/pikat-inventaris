@@ -34,6 +34,7 @@ function lepas_jadwal(): void {
 
 function jalankan(): void {
 	// Sebelum pembaruan strukturnya selesai, yang sudah lama terlambat belum ditandai dan akan dikirimi semua.
+	// Kalau strukturnya lebih baru dari kode ini, arti kolomnya bisa sudah berubah (U-6).
 	if ( Database\VERSI !== get_option( 'pikat_versi_db' ) ) {
 		return;
 	}

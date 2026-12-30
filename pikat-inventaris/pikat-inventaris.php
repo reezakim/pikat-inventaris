@@ -51,6 +51,7 @@ require_once __DIR__ . '/includes/ekspor.php';
 require_once __DIR__ . '/includes/laporan.php';
 require_once __DIR__ . '/includes/kop.php';
 require_once __DIR__ . '/includes/log.php';
+require_once __DIR__ . '/includes/hapus-data.php';
 require_once __DIR__ . '/includes/pemasangan.php';
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\Pemasangan\\aktifkan' );

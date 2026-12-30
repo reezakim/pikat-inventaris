@@ -13,6 +13,7 @@ use Pikat\Csv;
 use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Halaman;
+use Pikat\HapusData;
 use Pikat\Impor;
 use Pikat\Jenis;
 use Pikat\Kasus;
@@ -95,6 +96,7 @@ function daftar_aksi(): array {
 		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
 		'pikat_simpan_pengaturan'  => __NAMESPACE__ . '\\tangani_simpan_pengaturan',
 		'pikat_simpan_kop'         => __NAMESPACE__ . '\\tangani_simpan_kop',
+		'pikat_simpan_hapus_data'  => __NAMESPACE__ . '\\tangani_simpan_hapus_data',
 		'pikat_email_percobaan'    => __NAMESPACE__ . '\\tangani_email_percobaan',
 	);
 }
@@ -356,6 +358,24 @@ function tangani_simpan_kop(): void {
 		$menu,
 		$menu,
 		$isian
+	);
+}
+
+/** Terpisah dari pengaturan lain, supaya tidak ikut menyala karena menyimpan hal lain (U-5). */
+function tangani_simpan_hapus_data(): void {
+	pastikan_boleh( 'pikat_simpan_hapus_data', 'manage_options' );
+	$nyala = '1' === kiriman_teks( 'hapus_data' );
+	$menu  = admin_url( 'admin.php?page=pikat' );
+	selesaikan(
+		'pikat_simpan_hapus_data',
+		static function () use ( $nyala ): string|array {
+			HapusData\atur( $nyala );
+			return $nyala
+				? peringatan( __( 'Disimpan. Semua data PIKAT akan ikut terhapus kalau plugin ini dihapus.', 'pikat-inventaris' ) )
+				: __( 'Disimpan. Datanya tetap ada walaupun plugin ini dihapus.', 'pikat-inventaris' );
+		},
+		$menu,
+		$menu
 	);
 }
 

@@ -69,6 +69,7 @@ function daftar_nama(): array {
 		'ekspor_peminjam'       => __( 'Mengekspor data peminjam', 'pikat-inventaris' ),
 		'ekspor_pinjaman'       => __( 'Mengekspor data pinjaman', 'pikat-inventaris' ),
 		'ubah_pengaturan'       => __( 'Mengubah pengaturan', 'pikat-inventaris' ),
+		'ubah_hapus_data'       => __( 'Mengubah pilihan hapus data', 'pikat-inventaris' ),
 		'ubah_kop'              => __( 'Mengubah kop dan penanda tangan', 'pikat-inventaris' ),
 		'email_gagal'           => __( 'Email gagal dikirim', 'pikat-inventaris' ),
 	);
