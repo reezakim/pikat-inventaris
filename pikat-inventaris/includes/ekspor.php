@@ -138,9 +138,9 @@ function tulis_whatsapp( ?string $nomor ): string {
 /** Untuk pilihan yang datang dari form. */
 function pastikan_pilihan( string $jenis, string $pemisah ): void {
 	if ( ! in_array( $jenis, JENIS, true ) ) {
-		throw new Gagal( __( 'Pilih dulu data yang mau diunduh.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih dulu data yang mau diunduh.', 'pikat-inventaris' ) );
 	}
 	if ( ! isset( PEMISAH[ $pemisah ] ) ) {
-		throw new Gagal( __( 'Pilih pemisah kolomnya dari daftar.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih pemisah kolomnya dari daftar.', 'pikat-inventaris' ) );
 	}
 }

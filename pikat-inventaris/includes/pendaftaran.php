@@ -51,7 +51,7 @@ function kode_sah( string $kode ): bool {
 /** Tautan lama langsung mati, karena yang disimpan hanya satu kode (P-2). */
 function ganti_kode(): string {
 	if ( ! menyala() ) {
-		throw new Gagal( __( 'Pendaftaran sedang mati. Admin situs bisa menyalakannya di dashboard, menu PIKAT.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pendaftaran sedang mati. Admin situs bisa menyalakannya di dashboard, menu PIKAT.', 'pikat-inventaris' ) );
 	}
 	$kode = '';
 	for ( $i = 0; $i < 10; $i++ ) {
@@ -154,12 +154,13 @@ function calon( object $pendaftaran, int $id = 0, bool $kunci = false ): array {
 	global $wpdb;
 	return $wpdb->get_results(
 		$wpdb->prepare(
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- hanya kata kunci tetap.
 			'SELECT * FROM %i
 			WHERE user_id IS NULL AND diarsipkan_pada IS NULL
 				AND ( identitas = %s OR ( nama = %s AND identitas IS NULL ) )
 				AND ( 0 = %d OR id = %d )
-			ORDER BY id' . ( $kunci ? ' FOR UPDATE' : '' ),
+			ORDER BY id'
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- hanya kata kunci tetap.
+			. ( $kunci ? ' FOR UPDATE' : '' ),
 			Database\tabel( 'peminjam' ),
 			$pendaftaran->identitas,
 			$pendaftaran->nama,
@@ -195,7 +196,7 @@ function pesan_penuh(): string {
  */
 function daftar( array $isian ): int {
 	if ( penuh() ) {
-		throw new Gagal( pesan_penuh() );
+		Gagal::lempar( pesan_penuh() );
 	}
 	$data     = periksa_data( $isian );
 	$username = Akun\username_sah( $isian['username'] ?? '' );
@@ -225,14 +226,14 @@ function daftar( array $isian ): int {
 function perbaiki( int $user_id, array $isian ): void {
 	$milik = milik( $user_id );
 	if ( ! $milik ) {
-		throw new Gagal( __( 'Pendaftaranmu tidak ditemukan. Hubungi petugas.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pendaftaranmu tidak ditemukan. Hubungi petugas.', 'pikat-inventaris' ) );
 	}
 	$data = periksa_data( $isian );
 	Database\transaksi(
 		static function () use ( $milik, $data ): void {
 			$baris = Database\kunci_baris( 'pendaftaran', (int) $milik->id, __( 'Pendaftaranmu tidak ditemukan. Hubungi petugas.', 'pikat-inventaris' ) );
 			if ( 'ditolak' !== $baris->status ) {
-				throw new Gagal( __( 'Pendaftaranmu sedang menunggu petugas, jadi datanya belum bisa diubah.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pendaftaranmu sedang menunggu petugas, jadi datanya belum bisa diubah.', 'pikat-inventaris' ) );
 			}
 			Database\perbarui(
 				'pendaftaran',
@@ -272,7 +273,7 @@ function pesan_baru_diperbaiki(): string {
 function kunci_pendaftaran( int $id, string $dilihat ): object {
 	$baris = Database\kunci_baris( 'pendaftaran', $id, pesan_sudah_diurus() );
 	if ( $dilihat !== $baris->status ) {
-		throw new Gagal( 'ditolak' === $dilihat ? pesan_baru_diperbaiki() : pesan_sudah_diurus() );
+		Gagal::lempar( 'ditolak' === $dilihat ? pesan_baru_diperbaiki() : pesan_sudah_diurus() );
 	}
 	return $baris;
 }
@@ -291,7 +292,7 @@ function akun_pendaftar( object $baris ): ?\WP_User {
 	$user = get_userdata( (int) $baris->user_id );
 	if ( $user && ! Akun\murni_peminjam( $user ) ) {
 		/* translators: %s: nama pengguna. */
-		throw new Gagal( sprintf( __( 'Akun %s punya izin lain di situs ini, jadi tidak bisa diurus dari sini. Minta admin situs.', 'pikat-inventaris' ), $user->user_login ) );
+		Gagal::lempar( sprintf( __( 'Akun %s punya izin lain di situs ini, jadi tidak bisa diurus dari sini. Minta admin situs.', 'pikat-inventaris' ), $user->user_login ) );
 	}
 	return $user ? $user : null;
 }
@@ -308,10 +309,10 @@ function terima( int $id, int $peminjam_id = 0 ): bool {
 function terima_bersih( int $id ): bool {
 	$baris = rincian( $id );
 	if ( ! $baris ) {
-		throw new Gagal( pesan_sudah_diurus() );
+		Gagal::lempar( pesan_sudah_diurus() );
 	}
 	if ( '' !== masalah( $baris ) ) {
-		throw new Gagal( masalah( $baris ) . ' ' . __( 'Periksa dulu sebelum diterima.', 'pikat-inventaris' ) );
+		Gagal::lempar( masalah( $baris ) . ' ' . __( 'Periksa dulu sebelum diterima.', 'pikat-inventaris' ) );
 	}
 	return terima( $id );
 }
@@ -353,11 +354,11 @@ function terima_banyak( array $semua ): array {
 /** @return int[] */
 function periksa_pilihan( array $semua ): array {
 	if ( ! $semua ) {
-		throw new Gagal( __( 'Centang dulu pendaftaran yang mau diurus.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Centang dulu pendaftaran yang mau diurus.', 'pikat-inventaris' ) );
 	}
 	if ( count( $semua ) > MAKS_SEKALIGUS ) {
 		/* translators: %d: jumlah paling banyak. */
-		throw new Gagal( sprintf( __( 'Paling banyak %d pendaftaran sekaligus.', 'pikat-inventaris' ), MAKS_SEKALIGUS ) );
+		Gagal::lempar( sprintf( __( 'Paling banyak %d pendaftaran sekaligus.', 'pikat-inventaris' ), MAKS_SEKALIGUS ) );
 	}
 	return $semua;
 }
@@ -368,7 +369,7 @@ function simpan_terima( int $id, int $peminjam_id ): object {
 		static function () use ( $id, $peminjam_id ): object {
 			$baris = kunci_menunggu( $id );
 			if ( ! akun_pendaftar( $baris ) ) {
-				throw new Gagal( __( 'Akunnya sudah tidak ada. Hapus saja pendaftaran ini.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Akunnya sudah tidak ada. Hapus saja pendaftaran ini.', 'pikat-inventaris' ) );
 			}
 			$orang = $peminjam_id ? hubungkan( $baris, $peminjam_id ) : jadikan_peminjam( $baris );
 			// Dihapus, supaya data pribadinya tidak tersimpan di dua tempat.
@@ -384,7 +385,7 @@ function jadikan_peminjam( object $baris ): int {
 	$pemilik = Peminjam\pemilik_identitas( $baris->identitas );
 	if ( $pemilik && null === $pemilik->diarsipkan_pada && null !== $pemilik->user_id ) {
 		/* translators: %s: nama peminjam. */
-		throw new Gagal( sprintf( __( 'Identitasnya milik %s, yang sudah punya akun. Mungkin orangnya lupa kata sandi. Buka datanya, bukan menerima akun kedua.', 'pikat-inventaris' ), Peminjam\sebutan( $pemilik->nama, $pemilik->kelompok ) ) );
+		Gagal::lempar( sprintf( __( 'Identitasnya milik %s, yang sudah punya akun. Mungkin orangnya lupa kata sandi. Buka datanya, bukan menerima akun kedua.', 'pikat-inventaris' ), Peminjam\sebutan( $pemilik->nama, $pemilik->kelompok ) ) );
 	}
 	$data = array_intersect_key( (array) $baris, array_flip( DATA_DIRI ) );
 	return (int) Peminjam\simpan_baru( $data + array( 'golongan' => Peminjam\GOLONGAN[0], 'user_id' => (int) $baris->user_id ) )->id;
@@ -395,7 +396,7 @@ function hubungkan( object $baris, int $peminjam_id ): int {
 	// Dicek lagi setelah terkunci, karena ID-nya datang dari form dan datanya bisa baru saja berubah.
 	$orang = calon( $baris, $peminjam_id, true )[0] ?? null;
 	if ( ! $orang ) {
-		throw new Gagal( __( 'Data yang dipilih bukan pilihan untuk pendaftaran ini, mungkin baru saja berubah. Periksa lagi.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Data yang dipilih bukan pilihan untuk pendaftaran ini, mungkin baru saja berubah. Periksa lagi.', 'pikat-inventaris' ) );
 	}
 	$isi = array( 'user_id' => (int) $baris->user_id );
 	foreach ( DATA_DIRI as $kunci ) {
@@ -449,7 +450,7 @@ function hapus( int $id, string $dilihat = 'menunggu' ): void {
 			Database\catat( 'hapus_daftar', 'pendaftaran', $id, array( 'user_id' => (int) $baris->user_id ) );
 			// Paling akhir, karena plugin lain bisa ikut bereaksi dan itu tidak bisa dibatalkan.
 			if ( $user && ! wp_delete_user( $user->ID ) ) {
-				throw new Gagal( __( 'Akunnya belum bisa dihapus. Coba lagi, atau minta admin situs.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Akunnya belum bisa dihapus. Coba lagi, atau minta admin situs.', 'pikat-inventaris' ) );
 			}
 		}
 	);
@@ -505,18 +506,18 @@ function sandi_sah( string $sandi, string $lagi, array $terlarang ): string {
 	$sandi = trim( $sandi );
 	$asli  = wp_unslash( $sandi );
 	if ( '' === $sandi ) {
-		throw new Gagal( __( 'Kata sandi wajib diisi.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Kata sandi wajib diisi.', 'pikat-inventaris' ) );
 	}
 	if ( mb_strlen( $asli ) < MIN_SANDI ) {
 		/* translators: %d: jumlah karakter. */
-		throw new Gagal( sprintf( __( 'Kata sandi minimal %d karakter.', 'pikat-inventaris' ), MIN_SANDI ) );
+		Gagal::lempar( sprintf( __( 'Kata sandi minimal %d karakter.', 'pikat-inventaris' ), MIN_SANDI ) );
 	}
 	Teks\batasi( $asli, __( 'Kata sandi', 'pikat-inventaris' ), MAKS_SANDI );
 	if ( trim( $lagi ) !== $sandi ) {
-		throw new Gagal( __( 'Kedua kata sandinya tidak sama.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Kedua kata sandinya tidak sama.', 'pikat-inventaris' ) );
 	}
 	if ( in_array( mb_strtolower( $asli ), array_map( 'mb_strtolower', $terlarang ), true ) ) {
-		throw new Gagal( __( 'Kata sandi tidak boleh sama dengan nama pengguna atau identitasmu.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Kata sandi tidak boleh sama dengan nama pengguna atau identitasmu.', 'pikat-inventaris' ) );
 	}
 	return $sandi;
 }

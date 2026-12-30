@@ -112,13 +112,13 @@ function catat_dibawa( int $id, int $unit_id, array $barang ): void {
 function peminjam_dari_isian( int $lama_id, array $isian, string $nama_dikonfirmasi ): ?array {
 	$ada_nama = '' !== trim( $isian['nama'] ?? '' );
 	if ( $lama_id && $ada_nama ) {
-		throw new Gagal( __( 'Peminjamnya terisi dua kali. Pilih yang sudah ada atau isi peminjam baru, salah satu saja.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Peminjamnya terisi dua kali. Pilih yang sudah ada atau isi peminjam baru, salah satu saja.', 'pikat-inventaris' ) );
 	}
 	if ( $lama_id ) {
 		return null;
 	}
 	if ( ! $ada_nama ) {
-		throw new Gagal( __( 'Nama peminjam wajib diisi. Pilih orangnya, atau isi peminjam baru.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Nama peminjam wajib diisi. Pilih orangnya, atau isi peminjam baru.', 'pikat-inventaris' ) );
 	}
 	$data = Peminjam\periksa_isian( $isian );
 	Peminjam\pastikan_bukan_kembar( $data['nama'], $nama_dikonfirmasi );
@@ -135,7 +135,7 @@ function hubungkan( int $id, int $peminjam_id ): void {
 			Peminjam\kunci_aktif( $peminjam_id );
 			$pinjaman = Database\kunci_baris( 'pinjaman', $id, __( 'Pinjaman tidak ditemukan.', 'pikat-inventaris' ) );
 			if ( null !== $pinjaman->peminjam_id ) {
-				throw new Gagal( __( 'Pinjaman ini sudah terhubung ke data peminjam.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pinjaman ini sudah terhubung ke data peminjam.', 'pikat-inventaris' ) );
 			}
 			Database\perbarui( 'pinjaman', array( 'peminjam_id' => $peminjam_id ), array( 'id' => $id ) );
 			Database\catat( 'hubungkan_peminjam', 'pinjaman', $id, array( 'peminjam_id' => $peminjam_id ) );
@@ -258,7 +258,7 @@ function baca_awal( array $id ): array {
 	sort( $id );
 	$awal = array_combine( $id, array_map( __NAMESPACE__ . '\\ambil', $id ) );
 	if ( in_array( null, $awal, true ) ) {
-		throw new Gagal( __( 'Pinjaman tidak ditemukan.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pinjaman tidak ditemukan.', 'pikat-inventaris' ) );
 	}
 	return $awal;
 }
@@ -284,7 +284,7 @@ function urus_terkunci( array $awal, string|array $status, callable $kerja ): ar
 	foreach ( $terkunci as $satu => $pinjaman ) {
 		try {
 			if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
-				throw new Gagal( pesan_sudah_diproses() );
+				Gagal::lempar( pesan_sudah_diproses() );
 			}
 			$hasil[ $satu ] = $kerja( $pinjaman );
 		} catch ( Gagal $e ) {
@@ -306,14 +306,14 @@ function pindah_status( object $pinjaman, string $ke, array $data = array() ): v
 		)
 	);
 	if ( 0 === $berubah ) {
-		throw new Gagal( pesan_sudah_diproses() );
+		Gagal::lempar( pesan_sudah_diproses() );
 	}
 }
 
 function tenggat_sah( string $isian ): string {
 	$tenggat = Waktu\dari_form( $isian, __( 'Tenggat', 'pikat-inventaris' ) );
 	if ( $tenggat <= Waktu\sekarang() ) {
-		throw new Gagal( __( 'Tenggat harus setelah waktu sekarang.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Tenggat harus setelah waktu sekarang.', 'pikat-inventaris' ) );
 	}
 	return $tenggat;
 }
@@ -339,7 +339,7 @@ function pastikan_tersedia( object $unit ): void {
 		default                 => sprintf( __( '%s belum bisa diserahkan: status pinjamannya tidak dikenal. Hubungi admin situs.', 'pikat-inventaris' ), $unit->nomor ),
 	};
 	if ( '' !== $pesan ) {
-		throw new Gagal( $pesan );
+		Gagal::lempar( $pesan );
 	}
 }
 
@@ -355,7 +355,7 @@ function barang_dibawa( array $milik_unit, array $dibawa ): array {
 	sort( $id_form );
 	// Barang yang tidak disebut form tidak boleh diam-diam dianggap tidak dibawa.
 	if ( $id_unit !== $id_form ) {
-		throw new Gagal( __( 'Daftar kelengkapan unit ini baru saja berubah. Cek lagi jumlahnya, lalu simpan ulang.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Daftar kelengkapan unit ini baru saja berubah. Cek lagi jumlahnya, lalu simpan ulang.', 'pikat-inventaris' ) );
 	}
 
 	$hasil = array();
@@ -363,7 +363,7 @@ function barang_dibawa( array $milik_unit, array $dibawa ): array {
 		$jumlah = (int) $dibawa[ (int) $barang->id ];
 		if ( $jumlah < 0 || $jumlah > (int) $barang->jumlah ) {
 			/* translators: 1: nama kelengkapan, 2: jumlah milik unit. */
-			throw new Gagal( sprintf( __( 'Jumlah %1$s yang dibawa paling banyak %2$d.', 'pikat-inventaris' ), $barang->nama, $barang->jumlah ) );
+			Gagal::lempar( sprintf( __( 'Jumlah %1$s yang dibawa paling banyak %2$d.', 'pikat-inventaris' ), $barang->nama, $barang->jumlah ) );
 		}
 		if ( $jumlah > 0 ) {
 			$hasil[] = array(

@@ -52,7 +52,7 @@ const TANPA_KELENGKAPAN = 'tanpa';
 function unggah( string $jenis, string $csv ): int {
 	global $wpdb;
 	if ( ! in_array( $jenis, JENIS, true ) ) {
-		throw new Gagal( __( 'Pilih dulu isi berkasnya: barang, stok, atau peminjam.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih dulu isi berkasnya: barang, stok, atau peminjam.', 'pikat-inventaris' ) );
 	}
 	$isi  = Csv\baca( $csv, KOLOM[ $jenis ]['wajib'], KOLOM[ $jenis ]['lain'] );
 	$data = array(
@@ -503,11 +503,11 @@ function baca_kelengkapan( string $teks ): ?array {
 	foreach ( preg_split( '/(?<!\S)\+(?!\S)/u', $teks ) as $satu ) {
 		$satu = trim( $satu );
 		if ( '' === $satu ) {
-			throw new Gagal( __( 'Ada kelengkapan yang kosong di antara tanda tambah. Contoh yang benar: 1 Adaptor + 2 Kabel power.', 'pikat-inventaris' ) );
+			Gagal::lempar( __( 'Ada kelengkapan yang kosong di antara tanda tambah. Contoh yang benar: 1 Adaptor + 2 Kabel power.', 'pikat-inventaris' ) );
 		}
 		if ( preg_match( '/^[0-9]+$/', $satu ) ) {
 			/* translators: %s: angka yang ditulis. */
-			throw new Gagal( sprintf( __( 'Kelengkapan "%s" hanya angka, belum ada nama barangnya. Contoh yang benar: 1 Adaptor + 2 Kabel power.', 'pikat-inventaris' ), $satu ) );
+			Gagal::lempar( sprintf( __( 'Kelengkapan "%s" hanya angka, belum ada nama barangnya. Contoh yang benar: 1 Adaptor + 2 Kabel power.', 'pikat-inventaris' ), $satu ) );
 		}
 		$ada_angka = preg_match( '/^([0-9]+) (.+)$/u', $satu, $bagian );
 		$barang[]  = array(
@@ -541,7 +541,7 @@ function simpan( int $id, string $sidik ): array {
 		static function () use ( $id, $sidik ): array {
 			$impor = milik( $id );
 			if ( ! $impor ) {
-				throw new Gagal( pesan_tidak_ditemukan() );
+				Gagal::lempar( pesan_tidak_ditemukan() );
 			}
 			$awal = periksa( $impor->jenis, $impor->baris );
 			return Database\transaksi( static fn(): array => tulis( $impor, $awal, $sidik ) );
@@ -556,14 +556,14 @@ function tulis( object $impor, array $awal, string $sidik ): array {
 	// Potret data transaksi ini baru diambil sekarang, jadi perubahan sebelum kuncinya didapat ikut terbaca.
 	$hasil = periksa( $impor->jenis, $impor->baris );
 	if ( ! hash_equals( sidik( $hasil ), $sidik ) ) {
-		throw new Gagal( __( 'Datanya berubah sejak pratinjau ini dibuka, jadi belum ada yang disimpan. Periksa lagi hasil terbarunya di bawah.', 'pikat-inventaris' ), Gagal::MUAT_ULANG );
+		Gagal::lempar( __( 'Datanya berubah sejak pratinjau ini dibuka, jadi belum ada yang disimpan. Periksa lagi hasil terbarunya di bawah.', 'pikat-inventaris' ), Gagal::MUAT_ULANG );
 	}
 	if ( $hasil['jumlah']['salah'] ) {
 		/* translators: %d: jumlah baris. */
-		throw new Gagal( sprintf( __( 'Masih ada %d baris yang salah, jadi belum ada yang disimpan. Betulkan berkasnya, lalu unggah lagi.', 'pikat-inventaris' ), $hasil['jumlah']['salah'] ) );
+		Gagal::lempar( sprintf( __( 'Masih ada %d baris yang salah, jadi belum ada yang disimpan. Betulkan berkasnya, lalu unggah lagi.', 'pikat-inventaris' ), $hasil['jumlah']['salah'] ) );
 	}
 	if ( ! $hasil['jumlah']['baru'] ) {
-		throw new Gagal( __( 'Tidak ada yang baru di berkas ini, jadi tidak ada yang disimpan.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Tidak ada yang baru di berkas ini, jadi tidak ada yang disimpan.', 'pikat-inventaris' ) );
 	}
 
 	$id = tulis_yang_baru( $hasil['baru'] );
@@ -657,7 +657,7 @@ function sebut_baris( int $no, callable $kerja ): mixed {
 			throw $e;
 		}
 		/* translators: 1: nomor baris, 2: sebabnya. */
-		throw new Gagal( sprintf( __( 'Baris %1$d: %2$s Belum ada yang disimpan.', 'pikat-inventaris' ), $no, $e->getMessage() ) );
+		Gagal::lempar( sprintf( __( 'Baris %1$d: %2$s Belum ada yang disimpan.', 'pikat-inventaris' ), $no, $e->getMessage() ) );
 	}
 }
 

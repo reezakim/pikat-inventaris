@@ -29,9 +29,9 @@ function daftar_aksi(): array {
 	);
 }
 
-foreach ( daftar_aksi() as $nama_aksi => $penangan ) {
-	add_action( 'admin_post_' . $nama_aksi, $penangan );
-	add_action( 'admin_post_nopriv_' . $nama_aksi, 'Pikat\\Admin\\minta_masuk' );
+foreach ( daftar_aksi() as $pikat_aksi => $pikat_penangan ) {
+	add_action( 'admin_post_' . $pikat_aksi, $pikat_penangan );
+	add_action( 'admin_post_nopriv_' . $pikat_aksi, 'Pikat\\Admin\\minta_masuk' );
 }
 
 function peminjam_pengirim(): int {
@@ -39,9 +39,9 @@ function peminjam_pengirim(): int {
 	if ( ! $orang ) {
 		$pendaftaran = Pendaftaran\milik_sekarang();
 		if ( $pendaftaran ) {
-			throw new Gagal( sebab_belum_diterima( $pendaftaran )[0]['teks'] );
+			Gagal::lempar( sebab_belum_diterima( $pendaftaran )[0]['teks'] );
 		}
-		throw new Gagal( __( 'Akunmu belum terhubung ke data peminjam. Hubungi petugas.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Akunmu belum terhubung ke data peminjam. Hubungi petugas.', 'pikat-inventaris' ) );
 	}
 	return (int) $orang->id;
 }

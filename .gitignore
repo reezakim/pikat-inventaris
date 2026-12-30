@@ -10,3 +10,6 @@ cadangan/
 .idea/
 *.swp
 .DS_Store
+
+# Zip buatan bin/buat-zip.sh, bisa dibuat ulang kapan saja
+rilis/

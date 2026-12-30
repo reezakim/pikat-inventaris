@@ -134,6 +134,7 @@ function isi_jenis_unit(): void {
 function longgarkan_penyerahan(): void {
 	global $wpdb;
 	if ( ! penyerahan_boleh_kosong() ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- tabel milik PIKAT sendiri, dan dbDelta() tidak bisa melonggarkan NOT NULL.
 		tulis( static fn() => $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i MODIFY diserahkan_pada datetime NULL, MODIFY diserahkan_oleh bigint(20) unsigned NULL', tabel( 'pinjaman' ) ) ) );
 	}
 }
@@ -583,7 +584,7 @@ function tulis( callable $kueri, string $pesan_ganda = '' ): int {
 		return (int) $hasil;
 	}
 	if ( KODE_GANDA === $kode && '' !== $pesan_ganda ) {
-		throw new Gagal( $pesan_ganda );
+		Gagal::lempar( $pesan_ganda );
 	}
 	if ( ! $sudah_diam ) {
 		// Hanya pesan error, bukan isi kuerinya, karena kueri bisa memuat nama peminjam.
@@ -594,6 +595,7 @@ function tulis( callable $kueri, string $pesan_ganda = '' ): int {
 
 function kode_error(): int {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_errno -- $wpdb hanya memberi pesan errornya, bukan nomornya. Tidak ada kueri yang dijalankan di sini.
 	return $wpdb->dbh instanceof \mysqli ? mysqli_errno( $wpdb->dbh ) : 0;
 }
 

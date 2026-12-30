@@ -30,7 +30,7 @@ function jumlah_sah( string $teks, string $label = '', int $paling_kecil = 1 ): 
 
 function pastikan_jumlah( int $jumlah, string $label = '', int $paling_kecil = 1 ): int {
 	if ( $jumlah < $paling_kecil || $jumlah > JUMLAH_MAKSIMAL ) {
-		throw new Gagal(
+		Gagal::lempar(
 			sprintf(
 				/* translators: 1: nama isian, 2: angka terkecil, 3: angka terbesar. */
 				__( '%1$s diisi bilangan bulat %2$d sampai %3$s.', 'pikat-inventaris' ),
@@ -46,6 +46,7 @@ function pastikan_jumlah( int $jumlah, string $label = '', int $paling_kecil = 1
 function ambil( int $id ): ?object {
 	global $wpdb;
 	return $wpdb->get_row(
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 		$wpdb->prepare( PILIH . 'JOIN %i s ON s.jenis_id = j.id JOIN %i t ON t.id = s.tempat_id WHERE s.id = %d', Database\tabel( 'jenis' ), Database\tabel( 'stok' ), Database\tabel( 'tempat' ), $id )
 	);
 }
@@ -59,7 +60,9 @@ function ambil( int $id ): ?object {
 function daftar( bool $menipis = false, string $cari = '', int $jenis_id = 0 ): array {
 	global $wpdb;
 	return $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- satu placeholder lagi ada di PILIH.
 		$wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 			PILIH . "LEFT JOIN %i s ON s.jenis_id = j.id LEFT JOIN %i t ON t.id = s.tempat_id
 			WHERE j.cara_catat = 'jumlah' AND j.diarsipkan_pada IS NULL
 				AND ( 0 = %d OR s.jumlah < s.batas_menipis ) AND ( 0 = %d OR j.id = %d )
@@ -144,7 +147,7 @@ function hitungan( array $jenis = array(), bool $kunci = false ): array {
 		$hanya  = ' AND jenis_id IN ( ' . implode( ', ', array_map( 'intval', $jenis ) ) . ' )';
 	}
 	// Semua janji lebih dulu, baru semua saldo. Urutan kuncinya sama dengan saat menyerahkan.
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- hanya angka dan kata kunci tetap.
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $hanya berisi angka dari intval(), sisanya kata kunci tetap.
 	$janji = $wpdb->get_results( $wpdb->prepare( "SELECT jenis_id, jumlah_disetujui AS jumlah FROM %i$indeks WHERE satuan IS NOT NULL AND ditutup_pada IS NULL AND jumlah_disetujui > 0$hanya ORDER BY id$akhir", Database\tabel( 'pengajuan_isi' ) ) );
 	$saldo = $wpdb->get_results( $wpdb->prepare( "SELECT jenis_id, jumlah, batas_menipis FROM %i WHERE 1 = 1$hanya ORDER BY id$akhir", Database\tabel( 'stok' ) ) );
 	// phpcs:enable
@@ -191,7 +194,7 @@ function berisi( array $jenis ): array {
 	}
 	$tanda = implode( ', ', array_fill( 0, count( $jenis ), '%d' ) );
 	$hasil = array();
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $tanda hanya berisi %d.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $tanda hanya berisi %d, sebanyak $jenis.
 	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT s.id, s.jenis_id, s.jumlah, t.nama AS tempat FROM %i s JOIN %i t ON t.id = s.tempat_id WHERE s.jumlah > 0 AND s.jenis_id IN ( {$tanda} ) ORDER BY s.jumlah DESC, s.id", Database\tabel( 'stok' ), Database\tabel( 'tempat' ), ...$jenis ) ) as $satu ) {
 		$hasil[ (int) $satu->jenis_id ][] = $satu;
 	}
@@ -227,7 +230,7 @@ function tulis_masuk( int $jenis_id, int $tempat_id, int $jumlah, ?string $alasa
 	$jenis = Jenis\kunci_aktif( $jenis_id );
 	if ( 'jumlah' !== $jenis->cara_catat ) {
 		/* translators: %s: nama jenis. */
-		throw new Gagal( sprintf( __( '%s dicatat per unit, jadi tidak punya stok. Tambah unitnya di menu Barang.', 'pikat-inventaris' ), $jenis->nama ) );
+		Gagal::lempar( sprintf( __( '%s dicatat per unit, jadi tidak punya stok. Tambah unitnya di menu Barang.', 'pikat-inventaris' ), $jenis->nama ) );
 	}
 	Tempat\pastikan_aktif( $tempat_id, __( 'Pilih tempat yang masih dipakai.', 'pikat-inventaris' ) );
 	$stok_id = baris_stok( $jenis_id, $tempat_id );
@@ -279,7 +282,7 @@ function keluar( int $stok_id, int $jumlah, string $keperluan, ?int $peminjam_id
 				$orang = Database\kunci_baris( 'peminjam', $peminjam_id, __( 'Peminjam tidak ditemukan. Pilih dari daftar.', 'pikat-inventaris' ) );
 				if ( null !== $orang->diarsipkan_pada ) {
 					/* translators: %s: nama peminjam. */
-					throw new Gagal( sprintf( __( '%s ada di arsip. Kembalikan dulu datanya.', 'pikat-inventaris' ), $orang->nama ) );
+					Gagal::lempar( sprintf( __( '%s ada di arsip. Kembalikan dulu datanya.', 'pikat-inventaris' ), $orang->nama ) );
 				}
 			}
 			return ubah_saldo( $stok_id, 'keluar', -$jumlah, $keperluan, array( 'peminjam_id' => $peminjam_id ) );
@@ -302,14 +305,14 @@ function koreksi( int $stok_id, int $hasil_hitung, int $saldo_dilihat, string $a
 			Jenis\kunci_aktif( (int) ( ambil( $stok_id )->jenis_id ?? 0 ) );
 			$stok = kunci( $stok_id );
 			if ( (int) $stok->jumlah !== $saldo_dilihat ) {
-				throw new Gagal(
+				Gagal::lempar(
 					/* translators: 1: saldo di form, 2: saldo sekarang. */
 					sprintf( __( 'Saldonya berubah dari %1$s menjadi %2$s sejak form ini dibuka. Hitung lagi.', 'pikat-inventaris' ), Teks\jumlah( $saldo_dilihat ), Teks\jumlah( (int) $stok->jumlah ) ),
 					Gagal::MUAT_ULANG
 				);
 			}
 			if ( $hasil_hitung === $saldo_dilihat ) {
-				throw new Gagal( __( 'Sudah cocok, tidak ada yang perlu dikoreksi.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Sudah cocok, tidak ada yang perlu dikoreksi.', 'pikat-inventaris' ) );
 			}
 			return ubah_saldo( $stok_id, 'koreksi', $hasil_hitung - $saldo_dilihat, $alasan );
 		}
@@ -358,7 +361,7 @@ function ubah_saldo( int $stok_id, string $arah, int $perubahan, ?string $alasan
 	$sisa    = (int) kunci( $stok_id )->jumlah;
 	if ( ! $berubah ) {
 		$stok = ambil( $stok_id );
-		throw new Gagal(
+		Gagal::lempar(
 			$perubahan < 0
 				/* translators: 1: nama tempat, 2: jumlah beserta satuannya. */
 				? sprintf( __( 'Sisa di %1$s tinggal %2$s.', 'pikat-inventaris' ), $stok->tempat, Teks\jumlah( $sisa, $stok->satuan ) )

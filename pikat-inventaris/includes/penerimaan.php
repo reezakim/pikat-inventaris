@@ -46,7 +46,7 @@ function terima( int $pinjaman_id, int $tempat_id, array $hasil, string $catatan
  */
 function terima_banyak( array $pinjaman_id, int $tempat_id, array $hasil, array $catatan ): void {
 	if ( ! $pinjaman_id ) {
-		throw new Gagal( __( 'Pilih unit yang diterima, minimal satu.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih unit yang diterima, minimal satu.', 'pikat-inventaris' ) );
 	}
 	Pinjaman\urus_banyak(
 		$pinjaman_id,
@@ -92,13 +92,13 @@ function nilai_barang( object $barang, array $isian, ?string $catatan ): array {
 
 	if ( ! in_array( $hasil, HASIL_TERIMA, true ) ) {
 		/* translators: %s: nama kelengkapan. */
-		throw new Gagal( sprintf( __( 'Pilih dulu hasil untuk %s: lengkap, belum kembali, atau rusak.', 'pikat-inventaris' ), $barang->nama ) );
+		Gagal::lempar( sprintf( __( 'Pilih dulu hasil untuk %s: lengkap, belum kembali, atau rusak.', 'pikat-inventaris' ), $barang->nama ) );
 	}
 	if ( 'lengkap' === $hasil ) {
 		// Dua isian yang bertentangan tidak ditebak mana yang benar. Jumlah kosong tetap sah.
 		if ( isset( $isian['jumlah'] ) && $diserahkan !== $isian['jumlah'] ) {
 			/* translators: 1: nama kelengkapan, 2: jumlah yang diisi, 3: jumlah yang diserahkan. */
-			throw new Gagal( sprintf( __( '%1$s dipilih Lengkap, tapi jumlahnya diisi %2$d dari %3$d. Betulkan jumlahnya, atau ganti hasilnya.', 'pikat-inventaris' ), $barang->nama, $isian['jumlah'], $diserahkan ) );
+			Gagal::lempar( sprintf( __( '%1$s dipilih Lengkap, tapi jumlahnya diisi %2$d dari %3$d. Betulkan jumlahnya, atau ganti hasilnya.', 'pikat-inventaris' ), $barang->nama, $isian['jumlah'], $diserahkan ) );
 		}
 		return array(
 			'status'         => 'lengkap',
@@ -106,18 +106,18 @@ function nilai_barang( object $barang, array $isian, ?string $catatan ): array {
 		);
 	}
 	if ( 'rusak' === $hasil && null === $catatan ) {
-		throw new Gagal( __( 'Catatan wajib diisi kalau ada kelengkapan yang rusak. Tulis kerusakannya.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Catatan wajib diisi kalau ada kelengkapan yang rusak. Tulis kerusakannya.', 'pikat-inventaris' ) );
 	}
 
 	// Kalau hanya satu barang dan tidak lengkap, pasti tidak ada yang kembali dalam keadaan baik.
 	$jumlah = 1 === $diserahkan ? 0 : ( $isian['jumlah'] ?? null );
 	if ( null === $jumlah ) {
 		/* translators: %s: nama kelengkapan. */
-		throw new Gagal( sprintf( __( 'Isi jumlah %s yang kembali dalam keadaan baik. Kalau tidak ada, isi 0.', 'pikat-inventaris' ), $barang->nama ) );
+		Gagal::lempar( sprintf( __( 'Isi jumlah %s yang kembali dalam keadaan baik. Kalau tidak ada, isi 0.', 'pikat-inventaris' ), $barang->nama ) );
 	}
 	if ( $jumlah < 0 || $jumlah >= $diserahkan ) {
 		/* translators: 1: nama kelengkapan, 2: jumlah terbanyak. */
-		throw new Gagal( sprintf( __( 'Jumlah %1$s yang kembali paling banyak %2$d. Kalau semuanya kembali, pilih Lengkap.', 'pikat-inventaris' ), $barang->nama, $diserahkan - 1 ) );
+		Gagal::lempar( sprintf( __( 'Jumlah %1$s yang kembali paling banyak %2$d. Kalau semuanya kembali, pilih Lengkap.', 'pikat-inventaris' ), $barang->nama, $diserahkan - 1 ) );
 	}
 	return array(
 		'status'         => $hasil,
@@ -136,7 +136,7 @@ function terima_susulan( int $barang_id, ?int $jumlah = null ): void {
 			$jumlah = $jumlah ?? $sisa;
 			if ( $jumlah < 1 || $jumlah > $sisa ) {
 				/* translators: 1: nama kelengkapan, 2: jumlah yang belum kembali. */
-				throw new Gagal( sprintf( __( 'Jumlah %1$s yang menyusul minimal 1 dan paling banyak %2$d.', 'pikat-inventaris' ), $barang->nama, $sisa ) );
+				Gagal::lempar( sprintf( __( 'Jumlah %1$s yang menyusul minimal 1 dan paling banyak %2$d.', 'pikat-inventaris' ), $barang->nama, $sisa ) );
 			}
 			$data = array( 'jumlah_kembali' => (int) $barang->jumlah_kembali + $jumlah );
 			if ( $jumlah === $sisa ) {
@@ -163,7 +163,7 @@ function terima_susulan( int $barang_id, ?int $jumlah = null ): void {
 function tutup( int $barang_id, string $alasan, string $ganti ): bool {
 	$alasan = Teks\wajib( $alasan, __( 'Alasan', 'pikat-inventaris' ), 500 );
 	if ( ! in_array( $ganti, array( 'ada', 'belum' ), true ) ) {
-		throw new Gagal( __( 'Pilih apakah barang ini sudah ada gantinya atau belum.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih apakah barang ini sudah ada gantinya atau belum.', 'pikat-inventaris' ) );
 	}
 
 	return urus_barang(
@@ -226,7 +226,7 @@ function kurangi_milik_unit( int $unit_id, string $nama, int $jumlah ): bool {
  */
 function periksa( int $pinjaman_id, string $hasil, array $isian = array(), ?string $foto = null ): int {
 	if ( ! in_array( $hasil, array( 'layak', 'rusak' ), true ) ) {
-		throw new Gagal( __( 'Pilih hasil pemeriksaan: Layak atau Rusak.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih hasil pemeriksaan: Layak atau Rusak.', 'pikat-inventaris' ) );
 	}
 
 	// Isian dan foto yang tertinggal saat petugas berganti ke Layak tidak dipakai.
@@ -239,7 +239,7 @@ function periksa( int $pinjaman_id, string $hasil, array $isian = array(), ?stri
 			$belum = belum_beres( Pinjaman\kelengkapan( (int) $pinjaman->id ) );
 			if ( $belum ) {
 				/* translators: 1: nomor unit, 2: daftar kelengkapan yang belum beres. */
-				throw new Gagal( sprintf( __( '%1$s belum bisa diperiksa: %2$s.', 'pikat-inventaris' ), $pinjaman->nomor, implode( ', ', array_map( __NAMESPACE__ . '\\sebab', $belum ) ) ) );
+				Gagal::lempar( sprintf( __( '%1$s belum bisa diperiksa: %2$s.', 'pikat-inventaris' ), $pinjaman->nomor, implode( ', ', array_map( __NAMESPACE__ . '\\sebab', $belum ) ) ) );
 			}
 
 			Pinjaman\pindah_status(
@@ -315,7 +315,7 @@ function sisa( object $barang ): int {
 function urus_barang( int $id, array $status, callable $kerja ): mixed {
 	$awal = ambil_barang( $id );
 	if ( ! $awal ) {
-		throw new Gagal( __( 'Kelengkapan tidak ditemukan.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Kelengkapan tidak ditemukan.', 'pikat-inventaris' ) );
 	}
 	return Pinjaman\urus(
 		(int) $awal->pinjaman_id,
@@ -323,7 +323,7 @@ function urus_barang( int $id, array $status, callable $kerja ): mixed {
 		static function ( object $pinjaman ) use ( $id, $status, $kerja ): mixed {
 			$barang = Database\kunci_baris( 'kelengkapan_pinjaman', $id, __( 'Kelengkapan tidak ditemukan.', 'pikat-inventaris' ) );
 			if ( ! in_array( $barang->status, $status, true ) ) {
-				throw new Gagal( pesan_barang_diproses( $barang->nama ) );
+				Gagal::lempar( pesan_barang_diproses( $barang->nama ) );
 			}
 			return $kerja( $barang, $pinjaman );
 		}
@@ -341,7 +341,7 @@ function simpan_barang( object $barang, array $data ): void {
 		)
 	);
 	if ( 0 === $berubah ) {
-		throw new Gagal( pesan_barang_diproses( $barang->nama ) );
+		Gagal::lempar( pesan_barang_diproses( $barang->nama ) );
 	}
 }
 

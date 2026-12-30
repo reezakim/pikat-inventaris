@@ -32,7 +32,7 @@ function minta( int $pinjaman_id, int $peminjam_id, string $tenggat, string $ala
 	// Kepemilikan dicek paling awal, supaya pesan apa pun sesudahnya tidak memberi tahu
 	// bahwa pinjaman orang lain itu ada (J-3).
 	if ( ! milik( $pinjaman_id, $peminjam_id ) ) {
-		throw new Gagal( __( 'Pinjaman tidak ditemukan.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pinjaman tidak ditemukan.', 'pikat-inventaris' ) );
 	}
 	$tenggat = Pinjaman\tenggat_sah( $tenggat );
 	$alasan  = Teks\wajib( $alasan, __( 'Alasan', 'pikat-inventaris' ), 255 );
@@ -43,7 +43,7 @@ function minta( int $pinjaman_id, int $peminjam_id, string $tenggat, string $ala
 		static function ( object $pinjaman ) use ( $tenggat, $alasan ): int {
 			$halangan = halangan( $pinjaman );
 			if ( '' !== $halangan ) {
-				throw new Gagal( $halangan );
+				Gagal::lempar( $halangan );
 			}
 			pastikan_lebih_lama( $tenggat, $pinjaman );
 			$id = Database\sisip(
@@ -87,7 +87,7 @@ function halangan( object $pinjaman ): string {
 function pastikan_lebih_lama( string $tenggat, object $pinjaman ): void {
 	if ( $tenggat <= $pinjaman->tenggat ) {
 		/* translators: %s: tenggat yang berlaku sekarang. */
-		throw new Gagal( sprintf( __( 'Tenggat baru harus setelah tenggat sekarang, %s.', 'pikat-inventaris' ), Waktu\tampil_kalimat( $pinjaman->tenggat ) ) );
+		Gagal::lempar( sprintf( __( 'Tenggat baru harus setelah tenggat sekarang, %s.', 'pikat-inventaris' ), Waktu\tampil_kalimat( $pinjaman->tenggat ) ) );
 	}
 }
 
@@ -135,10 +135,10 @@ function tolak( int $id, string $jawaban ): void {
 function putuskan( int $id, callable $kerja ): void {
 	$awal = ambil( $id );
 	if ( ! $awal ) {
-		throw new Gagal( pesan_tidak_ditemukan() );
+		Gagal::lempar( pesan_tidak_ditemukan() );
 	}
 	if ( 'menunggu' !== $awal->status ) {
-		throw new Gagal( pesan_sudah_diputuskan() );
+		Gagal::lempar( pesan_sudah_diputuskan() );
 	}
 	Pinjaman\urus(
 		(int) $awal->pinjaman_id,
@@ -146,7 +146,7 @@ function putuskan( int $id, callable $kerja ): void {
 		static function ( object $pinjaman ) use ( $id, $kerja ): void {
 			// Dicek lagi setelah terkunci, karena petugas lain bisa saja baru memutuskannya.
 			if ( 'menunggu' !== Database\kunci_baris( 'tambah_waktu', $id, pesan_tidak_ditemukan() )->status ) {
-				throw new Gagal( pesan_sudah_diputuskan() );
+				Gagal::lempar( pesan_sudah_diputuskan() );
 			}
 			tutup( $id, $kerja( $pinjaman ) );
 		}
@@ -182,12 +182,14 @@ function tutup( int $id, array $data ): void {
 /** Beserta unit dan nama peminjamnya. */
 function ambil( int $id ): ?object {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 	return $wpdb->get_row( $wpdb->prepare( PILIH . 'WHERE w.id = %d', ...array( ...tabel_pilih(), $id ) ) );
 }
 
 /** Semua yang menunggu keputusan, terlama lebih dulu. */
 function menunggu(): array {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- PILIH teks tetap dari berkas ini, dan placeholdernya ada di sana.
 	return $wpdb->get_results( $wpdb->prepare( PILIH . "WHERE w.status = 'menunggu' ORDER BY w.dibuat_pada, w.id", ...tabel_pilih() ) );
 }
 

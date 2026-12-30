@@ -24,7 +24,7 @@ const BISA_DITINDAKLANJUTI = array( 'dipinjam', 'hilang', 'diterima', 'selesai' 
 /** @param string $janji Isian datetime-local, boleh kosong. Tidak mengubah tenggat (T-4). */
 function tambah( int $pinjaman_id, string $cara, string $hasil, string $janji ): void {
 	if ( ! in_array( $cara, CARA, true ) ) {
-		throw new Gagal( __( 'Pilih lewat apa kamu menghubunginya.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih lewat apa kamu menghubunginya.', 'pikat-inventaris' ) );
 	}
 	$data = array(
 		'pinjaman_id'   => $pinjaman_id,
@@ -39,7 +39,7 @@ function tambah( int $pinjaman_id, string $cara, string $hasil, string $janji ):
 		array( ...BISA_DITINDAKLANJUTI, 'dibatalkan' ),
 		static function ( object $pinjaman ) use ( $data ): void {
 			if ( 'dibatalkan' === $pinjaman->status ) {
-				throw new Gagal( __( 'Pinjaman ini sudah dibatalkan, jadi tidak perlu ditindaklanjuti.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pinjaman ini sudah dibatalkan, jadi tidak perlu ditindaklanjuti.', 'pikat-inventaris' ) );
 			}
 			pastikan_bukan_kembaran( $data );
 			$id = Database\sisip( 'tindak_lanjut', $data + array( 'dibuat_pada' => Waktu\sekarang() ) );
@@ -55,7 +55,7 @@ function janji_sah( string $isian ): ?string {
 	}
 	$janji = Waktu\dari_form( $isian, __( 'Janji kembali', 'pikat-inventaris' ) );
 	if ( $janji <= Waktu\sekarang() ) {
-		throw new Gagal( __( 'Janji kembali harus setelah waktu sekarang.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Janji kembali harus setelah waktu sekarang.', 'pikat-inventaris' ) );
 	}
 	return $janji;
 }
@@ -71,7 +71,7 @@ function pastikan_bukan_kembaran( array $data ): void {
 			return;
 		}
 	}
-	throw new Gagal( __( 'Catatan yang sama baru saja disimpan. Lihat di Riwayat.', 'pikat-inventaris' ) );
+	Gagal::lempar( __( 'Catatan yang sama baru saja disimpan. Lihat di Riwayat.', 'pikat-inventaris' ) );
 }
 
 /** Yang terbaru di atas. */
@@ -95,6 +95,7 @@ function terakhir( array $pinjaman_id ): array {
 	}
 	$tempat = implode( ', ', array_fill( 0, count( $pinjaman_id ), '%d' ) );
 	$baris  = $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- sebanyak $pinjaman_id.
 		$wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $tempat hanya berisi %d.
 			"SELECT * FROM %i WHERE id IN ( SELECT MAX(id) FROM %i WHERE pinjaman_id IN ( {$tempat} ) GROUP BY pinjaman_id )",

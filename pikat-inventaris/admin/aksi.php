@@ -101,9 +101,9 @@ function daftar_aksi(): array {
 	);
 }
 
-foreach ( daftar_aksi() as $nama_aksi => $penangan ) {
-	add_action( 'admin_post_' . $nama_aksi, $penangan );
-	add_action( 'admin_post_nopriv_' . $nama_aksi, __NAMESPACE__ . '\\minta_masuk' );
+foreach ( daftar_aksi() as $pikat_aksi => $pikat_penangan ) {
+	add_action( 'admin_post_' . $pikat_aksi, $pikat_penangan );
+	add_action( 'admin_post_nopriv_' . $pikat_aksi, __NAMESPACE__ . '\\minta_masuk' );
 }
 
 /** Loginnya habis selagi form terbuka. Tanpa ini orangnya hanya melihat halaman kosong. */
@@ -179,19 +179,23 @@ function peringatan( string $teks ): array {
 // phpcs:disable WordPress.Security.NonceVerification.Missing
 
 function kiriman_teks( string $kunci ): string {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- dibersihkan Teks\bersihkan(), yang tidak membuang teks seperti "<2m>".
 	return Teks\bersihkan( wp_unslash( $_POST[ $kunci ] ?? '' ) );
 }
 
 function kiriman_paragraf( string $kunci ): string {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- dibersihkan Teks\bersihkan_paragraf().
 	return Teks\bersihkan_paragraf( wp_unslash( $_POST[ $kunci ] ?? '' ) );
 }
 
 function kiriman_angka( string $kunci ): int {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- angka() hanya mengembalikan bilangan bulat.
 	return angka( $_POST[ $kunci ] ?? 0 );
 }
 
 /** Untuk isian bertingkat, misalnya kelengkapan[0][nama]. */
 function kiriman_daftar( string $kunci ): array {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- bentuknya berbeda tiap form, jadi setiap isinya dibersihkan pemanggilnya.
 	$nilai = wp_unslash( $_POST[ $kunci ] ?? array() );
 	return is_array( $nilai ) ? $nilai : array();
 }
@@ -211,10 +215,11 @@ function kiriman_kelengkapan(): array {
 
 /** PHP mengosongkan semua isian kalau kirimannya melebihi post_max_size. */
 function kiriman_terpotong(): bool {
-	return ! $_POST && ! $_FILES && (int) ( $_SERVER['CONTENT_LENGTH'] ?? 0 ) > 0;
+	return ! $_POST && ! $_FILES && absint( $_SERVER['CONTENT_LENGTH'] ?? 0 ) > 0;
 }
 
 function kode_unggahan( string $kunci ): int {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- hanya dibandingkan dengan kode milik PHP.
 	$kode = $_FILES[ $kunci ]['error'] ?? UPLOAD_ERR_NO_FILE;
 	return is_int( $kode ) ? $kode : UPLOAD_ERR_PARTIAL;
 }
@@ -226,12 +231,14 @@ function kiriman_foto( string $kunci ): ?string {
 		return null;
 	}
 	if ( UPLOAD_ERR_INI_SIZE === $kode || UPLOAD_ERR_FORM_SIZE === $kode ) {
-		throw new Gagal( pesan_foto_besar() );
+		Gagal::lempar( pesan_foto_besar() );
 	}
 	// Memastikan letaknya benar dari PHP, bukan berkas server yang disebut pengirim.
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.InputNotValidated -- letaknya dibuat PHP, dan ada kalau kodenya UPLOAD_ERR_OK.
 	if ( UPLOAD_ERR_OK !== $kode || ! is_uploaded_file( $_FILES[ $kunci ]['tmp_name'] ) ) {
-		throw new Gagal( __( 'Fotonya tidak terkirim dengan utuh. Coba lagi.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Fotonya tidak terkirim dengan utuh. Coba lagi.', 'pikat-inventaris' ) );
 	}
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.InputNotValidated -- sudah lolos is_uploaded_file() di atas.
 	return $_FILES[ $kunci ]['tmp_name'];
 }
 
@@ -239,17 +246,19 @@ function kiriman_foto( string $kunci ): ?string {
 function kiriman_csv( string $kunci ): string {
 	$kode = kode_unggahan( $kunci );
 	if ( UPLOAD_ERR_NO_FILE === $kode ) {
-		throw new Gagal( __( 'Pilih dulu berkas CSV-nya.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih dulu berkas CSV-nya.', 'pikat-inventaris' ) );
 	}
 	if ( UPLOAD_ERR_INI_SIZE === $kode || UPLOAD_ERR_FORM_SIZE === $kode ) {
-		throw new Gagal( Csv\pesan_besar() );
+		Gagal::lempar( Csv\pesan_besar() );
 	}
 	// Dibaca lebih satu byte saja, cukup untuk tahu berkasnya kebesaran tanpa memuat semuanya.
+	// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.InputNotValidated -- letaknya dibuat PHP, dan ada kalau kodenya UPLOAD_ERR_OK.
 	$isi = UPLOAD_ERR_OK === $kode && is_uploaded_file( $_FILES[ $kunci ]['tmp_name'] )
 		? file_get_contents( $_FILES[ $kunci ]['tmp_name'], false, null, 0, Csv\BYTE_MAKSIMAL + 1 )
 		: false;
+	// phpcs:enable WordPress.Security.ValidatedSanitizedInput
 	if ( false === $isi ) {
-		throw new Gagal( __( 'Berkasnya tidak terkirim dengan utuh. Coba lagi.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Berkasnya tidak terkirim dengan utuh. Coba lagi.', 'pikat-inventaris' ) );
 	}
 	return $isi;
 }
@@ -258,7 +267,7 @@ function kiriman_csv( string $kunci ): string {
 function kiriman_satu_foto(): ?string {
 	$dipilih = array_values( array_filter( array( 'foto_kamera', 'foto' ), static fn( $k ) => UPLOAD_ERR_NO_FILE !== kode_unggahan( $k ) ) );
 	if ( count( $dipilih ) > 1 ) {
-		throw new Gagal( __( 'Fotonya terpilih dua. Pakai salah satu saja, dari kamera atau galeri.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Fotonya terpilih dua. Pakai salah satu saja, dari kamera atau galeri.', 'pikat-inventaris' ) );
 	}
 	return $dipilih ? kiriman_foto( $dipilih[0] ) : null;
 }
@@ -306,7 +315,7 @@ function tangani_buat_halaman(): void {
 		'pikat_buat_halaman',
 		static function (): string {
 			if ( ! Halaman\buat() ) {
-				throw new Gagal( __( 'Halaman PIKAT belum bisa dibuat. Coba lagi sebentar.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Halaman PIKAT belum bisa dibuat. Coba lagi sebentar.', 'pikat-inventaris' ) );
 			}
 			return __( 'Halaman PIKAT dibuat.', 'pikat-inventaris' );
 		},
@@ -561,7 +570,7 @@ function tangani_stok_keluar(): void {
 		static function () use ( $id, $isian ): string {
 			$jumlah = Stok\jumlah_sah( $isian['jumlah'] );
 			if ( ! in_array( $isian['untuk'], array( 'lab', 'orang' ), true ) || ( 'orang' === $isian['untuk'] && ! $isian['peminjam_id'] ) ) {
-				throw new Gagal( __( 'Pilih untuk siapa barangnya: kebutuhan lab, atau seorang peminjam beserta namanya.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pilih untuk siapa barangnya: kebutuhan lab, atau seorang peminjam beserta namanya.', 'pikat-inventaris' ) );
 			}
 			Stok\keluar( $id, $jumlah, $isian['alasan'], 'orang' === $isian['untuk'] ? $isian['peminjam_id'] : null );
 			return pesan_saldo( $id );
@@ -1102,7 +1111,7 @@ function tangani_pilih_daftar(): void {
 		static function () use ( $kerja, $pilih ): string|array {
 			Pendaftaran\periksa_pilihan( $pilih );
 			if ( 'terima' !== $kerja ) {
-				throw new Gagal( __( 'Pilih Terima atau Hapus.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pilih Terima atau Hapus.', 'pikat-inventaris' ) );
 			}
 			return pesan_terima_banyak( Pendaftaran\terima_banyak( $pilih ) );
 		},
@@ -1141,11 +1150,11 @@ function tangani_terima_daftar(): void {
 		static function () use ( $id, $orang ): string|array {
 			$baris = Pendaftaran\ambil( $id );
 			if ( ! $baris ) {
-				throw new Gagal( Pendaftaran\pesan_sudah_diurus() );
+				Gagal::lempar( Pendaftaran\pesan_sudah_diurus() );
 			}
 			// 0 berarti orang baru, jadi isian yang kosong tidak boleh diam-diam dianggap 0.
 			if ( 'baru' !== $orang && ! angka( $orang ) ) {
-				throw new Gagal( __( 'Pilih dulu: orang baru, atau orang yang sudah tercatat.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pilih dulu: orang baru, atau orang yang sudah tercatat.', 'pikat-inventaris' ) );
 			}
 			return pesan_diterima( $baris, Pendaftaran\terima( $id, 'baru' === $orang ? 0 : angka( $orang ) ) );
 		},
@@ -1478,7 +1487,7 @@ function tangani_tambah_foto_kasus(): void {
 		static function () use ( $id ): string {
 			$foto = kiriman_satu_foto();
 			if ( null === $foto ) {
-				throw new Gagal( __( 'Pilih fotonya dulu.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Pilih fotonya dulu.', 'pikat-inventaris' ) );
 			}
 			Kasus\tambah_foto( $id, $foto );
 			return __( 'Foto disimpan.', 'pikat-inventaris' );

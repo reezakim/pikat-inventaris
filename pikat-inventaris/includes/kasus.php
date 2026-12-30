@@ -55,7 +55,7 @@ function siapkan( array $isian, ?string $foto ): array {
 function periksa_isian( array $isian ): array {
 	$kerusakan = Teks\wajib( $isian['kerusakan'] ?? '', __( 'Kerusakan', 'pikat-inventaris' ), HURUF_MAKSIMAL );
 	if ( ! in_array( $isian['penyebab'] ?? '', PENYEBAB, true ) ) {
-		throw new Gagal( __( 'Pilih dugaan penyebab kerusakannya. Kalau belum tahu, pilih Belum jelas.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih dugaan penyebab kerusakannya. Kalau belum tahu, pilih Belum jelas.', 'pikat-inventaris' ) );
 	}
 	return array( 'kerusakan' => $kerusakan, 'penyebab' => $isian['penyebab'] );
 }
@@ -91,12 +91,12 @@ function tulis_baru( int $unit_id, string $nomor, array $data, ?int $pinjaman_id
 /** @param string $status Salah satu dari DITUTUP. */
 function tutup( int $id, string $status, string $hasil ): void {
 	if ( ! in_array( $status, DITUTUP, true ) ) {
-		throw new Gagal( __( 'Pilih cara menutupnya: Sudah diperbaiki atau Tidak diperbaiki.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih cara menutupnya: Sudah diperbaiki atau Tidak diperbaiki.', 'pikat-inventaris' ) );
 	}
 	$hasil = Teks\wajib( $hasil, __( 'Hasil', 'pikat-inventaris' ), HURUF_MAKSIMAL );
 	$awal  = ambil( $id );
 	if ( ! $awal ) {
-		throw new Gagal( pesan_tidak_ditemukan() );
+		Gagal::lempar( pesan_tidak_ditemukan() );
 	}
 	$unit_id = (int) $awal->unit_id;
 
@@ -135,7 +135,7 @@ function tambah_foto( int $id, string $sumber ): void {
 			// Dihitung setelah kuncinya didapat, supaya dua petugas tidak sama-sama melihat sisa satu.
 			if ( count( foto( $id ) ) >= FOTO_MAKSIMAL ) {
 				/* translators: %d: jumlah foto terbanyak. */
-				throw new Gagal( sprintf( __( 'Satu laporan paling banyak %d foto. Hapus salah satu dulu.', 'pikat-inventaris' ), FOTO_MAKSIMAL ) );
+				Gagal::lempar( sprintf( __( 'Satu laporan paling banyak %d foto. Hapus salah satu dulu.', 'pikat-inventaris' ), FOTO_MAKSIMAL ) );
 			}
 			tulis_foto( $id, $jpeg );
 		}
@@ -165,7 +165,7 @@ function hapus_foto( int $foto_id ): void {
 		static function () use ( $foto_id, $kasus_id ): void {
 			$kasus_id && kunci_terbuka( $kasus_id );
 			if ( ! $kasus_id || ! Database\hapus( 'kasus_foto', array( 'id' => $foto_id ) ) ) {
-				throw new Gagal( __( 'Foto tidak ditemukan, mungkin sudah dihapus petugas lain.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Foto tidak ditemukan, mungkin sudah dihapus petugas lain.', 'pikat-inventaris' ) );
 			}
 			Database\catat( 'hapus_foto_kasus', 'kasus', $kasus_id, array( 'foto_id' => $foto_id ) );
 		}
@@ -214,7 +214,7 @@ function tulis_catatan( int $id, string $isi, bool $untuk_peminjam ): void {
 		static function () use ( $id, $data, $untuk_peminjam ): void {
 			kunci_terbuka( $id );
 			if ( $untuk_peminjam && ! ambil( $id )->peminjam_id ) {
-				throw new Gagal( __( 'Laporan ini tidak terhubung ke data peminjam, jadi pesannya tidak bisa dikirim.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Laporan ini tidak terhubung ke data peminjam, jadi pesannya tidak bisa dikirim.', 'pikat-inventaris' ) );
 			}
 			pastikan_bukan_kembaran( $data );
 			$catatan = Database\sisip( 'kasus_catatan', $data + array( 'dibuat_pada' => Waktu\sekarang() ) );
@@ -228,7 +228,7 @@ function pastikan_bukan_kembaran( array $data ): void {
 	$sejak = gmdate( 'Y-m-d H:i:s', strtotime( Waktu\sekarang() ) - MINUTE_IN_SECONDS );
 	foreach ( catatan( $data['kasus_id'] ) as $satu ) {
 		if ( $satu->dibuat_pada >= $sejak && $satu->isi === $data['isi'] && (int) $satu->untuk_peminjam === $data['untuk_peminjam'] && (int) $satu->dibuat_oleh === $data['dibuat_oleh'] ) {
-			throw new Gagal( __( 'Tulisan yang sama baru saja disimpan. Lihat di bawah.', 'pikat-inventaris' ) );
+			Gagal::lempar( __( 'Tulisan yang sama baru saja disimpan. Lihat di bawah.', 'pikat-inventaris' ) );
 		}
 	}
 }
@@ -237,7 +237,7 @@ function pastikan_bukan_kembaran( array $data ): void {
 function kunci_terbuka( int $id ): object {
 	$kasus = Database\kunci_baris( 'kasus', $id, pesan_tidak_ditemukan() );
 	if ( 'terbuka' !== $kasus->status ) {
-		throw new Gagal( __( 'Laporan kerusakan ini sudah ditutup, jadi tidak bisa diubah lagi. Kalau unitnya rusak lagi, buat laporan baru.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Laporan kerusakan ini sudah ditutup, jadi tidak bisa diubah lagi. Kalau unitnya rusak lagi, buat laporan baru.', 'pikat-inventaris' ) );
 	}
 	return $kasus;
 }
@@ -277,7 +277,7 @@ function daftar( string $saring, string $cari = '', int $halaman = 1 ): array {
 function jumlah( string $saring, string $cari = '' ): int {
 	global $wpdb;
 	list( $syarat, $nilai ) = syarat_daftar( $saring, $cari );
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $syarat tulisan tetap dari syarat_daftar().
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $syarat tulisan tetap dari syarat_daftar().
 	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i k JOIN %i u ON u.id = k.unit_id WHERE $syarat", Database\tabel( 'kasus' ), Database\tabel( 'unit' ), ...$nilai ) );
 }
 
@@ -303,9 +303,9 @@ function syarat_daftar( string $saring, string $cari ): array {
  */
 function baris( string $syarat, array $nilai ): array {
 	global $wpdb;
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $syarat tulisan tetap dari berkas ini, lihat @param.
 	return $wpdb->get_results(
 		$wpdb->prepare(
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- lihat @param.
 			"SELECT k.*, u.nomor, u.nama AS nama_unit, p.peminjam_id, p.peminjam_nama,
 				( SELECT COUNT(*) FROM %i f WHERE f.kasus_id = k.id ) AS jumlah_foto
 			FROM %i k JOIN %i u ON u.id = k.unit_id LEFT JOIN %i p ON p.id = k.pinjaman_id
@@ -317,6 +317,7 @@ function baris( string $syarat, array $nilai ): array {
 			...$nilai
 		)
 	);
+	// phpcs:enable
 }
 
 /** Catatan dan pesan satu kasus, yang terlama di atas. */

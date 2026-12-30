@@ -268,3 +268,12 @@ tes( 'U-6 pemeriksa tenggat berhenti selama kodenya lebih lama', function () {
 	}
 	sama( 1, count( periksa_tenggat() ), 'pembanding: jalan lagi setelah kodenya cocok' );
 } );
+
+tes( 'Saran kebijakan privasi terdaftar dan menyebut WhatsApp', function () {
+	sama( 10, has_action( 'admin_init', 'Pikat\\Privasi\\sarankan' ) );
+	$teks = \Pikat\Privasi\teks();
+	sama( $teks, wp_kses_post( $teks ) );
+	foreach ( array( 'nomor identitas', 'WhatsApp', 'foto kerusakan', 'akunmu dihapus' ) as $isi ) {
+		sama( true, str_contains( $teks, $isi ), $isi );
+	}
+} );

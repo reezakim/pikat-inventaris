@@ -40,7 +40,7 @@ function ambil( int $id ): ?object {
 function simpan( int $id, string $nama, string $ikon ): int {
 	$nama = Teks\wajib( $nama, __( 'Nama kategori', 'pikat-inventaris' ), 191 );
 	if ( ! in_array( $ikon, IKON, true ) ) {
-		throw new Gagal( __( 'Pilih ikon dari daftar.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih ikon dari daftar.', 'pikat-inventaris' ) );
 	}
 	return Database\transaksi(
 		static function () use ( $id, $nama, $ikon ): int {
@@ -76,7 +76,7 @@ function hapus( int $id ): void {
 			$dipakai  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE kategori_id = %d', Database\tabel( 'jenis' ), $id ) );
 			if ( $dipakai ) {
 				/* translators: 1: nama kategori, 2: jumlah jenis. */
-				throw new Gagal( sprintf( __( 'Kategori %1$s masih dipakai %2$d jenis. Pindahkan dulu jenisnya.', 'pikat-inventaris' ), $kategori->nama, $dipakai ) );
+				Gagal::lempar( sprintf( __( 'Kategori %1$s masih dipakai %2$d jenis. Pindahkan dulu jenisnya.', 'pikat-inventaris' ), $kategori->nama, $dipakai ) );
 			}
 			Database\hapus( 'kategori', array( 'id' => $id ) );
 			Database\catat( 'hapus', 'kategori', $id );

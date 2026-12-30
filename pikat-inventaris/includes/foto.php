@@ -109,7 +109,7 @@ function isi_jpeg( string $sumber, string $editor = '' ): string {
 		// Nama jadinya bisa berbeda dari yang diminta, jadi keduanya dihapus.
 		array_map( 'wp_delete_file', array_unique( $tertulis ) );
 	}
-	throw new Gagal( __( 'Fotonya tetap terlalu besar setelah dikecilkan. Potret ulang dengan ukuran lebih kecil.', 'pikat-inventaris' ) );
+	Gagal::lempar( __( 'Fotonya tetap terlalu besar setelah dikecilkan. Potret ulang dengan ukuran lebih kecil.', 'pikat-inventaris' ) );
 }
 
 /** Aman dipanggil dengan ID kosong, atau dengan foto yang sudah dihapus admin. */
@@ -128,7 +128,7 @@ function periksa_isi( string $sumber ): string {
 	}
 	if ( $ukuran[0] * $ukuran[1] > PIKSEL_MAKSIMAL ) {
 		/* translators: %d: jumlah megapiksel. */
-		throw new Gagal( sprintf( __( 'Foto ini lebih dari %d megapiksel. Kecilkan dulu, atau potret ulang dengan ukuran lebih kecil.', 'pikat-inventaris' ), PIKSEL_MAKSIMAL / 1000000 ) );
+		Gagal::lempar( sprintf( __( 'Foto ini lebih dari %d megapiksel. Kecilkan dulu, atau potret ulang dengan ukuran lebih kecil.', 'pikat-inventaris' ), PIKSEL_MAKSIMAL / 1000000 ) );
 	}
 	return $ukuran['mime'];
 }
@@ -143,7 +143,7 @@ function pilih_editor( string $mime ): string {
 			return $kelas;
 		}
 	}
-	throw new Gagal( __( 'Hosting ini belum bisa mengolah gambar. Simpan tanpa foto dulu.', 'pikat-inventaris' ) );
+	Gagal::lempar( __( 'Hosting ini belum bisa mengolah gambar. Simpan tanpa foto dulu.', 'pikat-inventaris' ) );
 }
 
 /** @return array Hasil WP_Image_Editor::save(): path, file, mime-type. */

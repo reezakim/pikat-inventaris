@@ -69,7 +69,7 @@ function simpan( array $isian ): void {
 function angka( string $isian, string $label, int $dari, int $sampai ): int {
 	if ( ! preg_match( '/^[0-9]{1,5}$/', $isian ) || (int) $isian < $dari || (int) $isian > $sampai ) {
 		/* translators: 1: nama isian, 2: angka terkecil, 3: angka terbesar. */
-		throw new Gagal( sprintf( __( '%1$s diisi angka %2$d sampai %3$d.', 'pikat-inventaris' ), $label, $dari, $sampai ) );
+		Gagal::lempar( sprintf( __( '%1$s diisi angka %2$d sampai %3$d.', 'pikat-inventaris' ), $label, $dari, $sampai ) );
 	}
 	return (int) $isian;
 }

@@ -24,7 +24,8 @@ function angka_alamat( string $kunci ): int {
 
 /** @return int[] Untuk isian berulang di alamat, misalnya dengan[]=3. */
 function id_alamat( string $kunci ): array {
-	return daftar_id( wp_unslash( $_GET[ $kunci ] ?? array() ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- hanya membaca tampilan, dan daftar_id() mengambil angkanya saja.
+	return daftar_id( wp_unslash( $_GET[ $kunci ] ?? array() ) );
 }
 
 /** @return int[] Yang bukan angka dibuang. */
@@ -38,7 +39,8 @@ function kata_alamat( string $kunci ): string {
 }
 
 function teks_alamat( string $kunci ): string {
-	return Teks\bersihkan( wp_unslash( $_GET[ $kunci ] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- hanya membaca tampilan, dan dibersihkan Teks\bersihkan().
+	return Teks\bersihkan( wp_unslash( $_GET[ $kunci ] ?? '' ) );
 }
 
 /**
@@ -293,6 +295,7 @@ function tampilkan_pindah_halaman( int $halaman, int $semua, callable $tujuan ):
  */
 function kirim_berkas( int $kode, string $isi, array $kepala ): never {
 	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- nama ini yang dikenali plugin cache.
 		define( 'DONOTCACHEPAGE', true );
 	}
 	// Spasi atau peringatan dari plugin lain akan merusak isinya.
@@ -300,7 +303,8 @@ function kirim_berkas( int $kode, string $isi, array $kepala ): never {
 		continue;
 	}
 	// Kalau PHP memampatkannya lagi, Content-Length jadi salah dan isinya terpotong.
-	ini_set( 'zlib.output_compression', '0' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+	// phpcs:ignore WordPress.PHP.IniSet.Risky, Squiz.PHP.DiscouragedFunctions.Discouraged -- hanya untuk satu jawaban ini.
+	ini_set( 'zlib.output_compression', '0' );
 	status_header( $kode );
 	header( 'Cache-Control: private, no-store' );
 	header( 'X-Content-Type-Options: nosniff' );

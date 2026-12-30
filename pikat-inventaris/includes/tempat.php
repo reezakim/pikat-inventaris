@@ -69,6 +69,6 @@ function pesan_ganda( string $nama ): string {
 function pastikan_aktif( int $id, string $pesan ): void {
 	$tempat = ambil( $id );
 	if ( ! $tempat || ! (int) $tempat->aktif ) {
-		throw new Gagal( $pesan );
+		Gagal::lempar( $pesan );
 	}
 }

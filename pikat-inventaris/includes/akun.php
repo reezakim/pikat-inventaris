@@ -41,7 +41,7 @@ function buat( int $peminjam_id, string $username ): array {
 			$email = (string) $orang->email;
 			if ( '' !== $email && email_exists( $email ) ) {
 				/* translators: %s: email. */
-				throw new Gagal( sprintf( __( 'Email %s sudah dipakai akun lain. Betulkan emailnya di data peminjam, atau kosongkan.', 'pikat-inventaris' ), $email ) );
+				Gagal::lempar( sprintf( __( 'Email %s sudah dipakai akun lain. Betulkan emailnya di data peminjam, atau kosongkan.', 'pikat-inventaris' ), $email ) );
 			}
 			$user_id        = sisip_akun( $username, $sandi, $orang->nama, $email );
 			$orang->user_id = $user_id;
@@ -92,7 +92,7 @@ function transaksi_akun( string $username, callable $kerja ): mixed {
 function sisip_akun( string $username, string $sandi, string $nama, string $email ): int {
 	if ( username_exists( $username ) ) {
 		/* translators: %s: nama pengguna. */
-		throw new Gagal( sprintf( __( 'Nama pengguna "%s" sudah dipakai akun lain. Pakai yang lain.', 'pikat-inventaris' ), $username ) );
+		Gagal::lempar( sprintf( __( 'Nama pengguna "%s" sudah dipakai akun lain. Pakai yang lain.', 'pikat-inventaris' ), $username ) );
 	}
 	$hasil = wp_insert_user(
 		array(
@@ -105,7 +105,7 @@ function sisip_akun( string $username, string $sandi, string $nama, string $emai
 		)
 	);
 	if ( is_wp_error( $hasil ) ) {
-		throw new Gagal( __( 'Akunnya belum bisa dibuat. Coba nama pengguna lain.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Akunnya belum bisa dibuat. Coba nama pengguna lain.', 'pikat-inventaris' ) );
 	}
 	return $hasil;
 }
@@ -133,15 +133,15 @@ function sandi_baru( int $peminjam_id ): array {
 			$orang = Peminjam\kunci_aktif( $peminjam_id );
 			if ( null === $orang->user_id ) {
 				/* translators: %s: nama peminjam. */
-				throw new Gagal( sprintf( __( '%s belum punya akun.', 'pikat-inventaris' ), $orang->nama ) );
+				Gagal::lempar( sprintf( __( '%s belum punya akun.', 'pikat-inventaris' ), $orang->nama ) );
 			}
 			$user = get_userdata( (int) $orang->user_id );
 			if ( ! $user ) {
-				throw new Gagal( __( 'Akunnya tidak ditemukan. Hubungi admin situs.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Akunnya tidak ditemukan. Hubungi admin situs.', 'pikat-inventaris' ) );
 			}
 			// Tanpa ini, petugas bisa mengambil alih akun administrator yang terhubung ke data peminjam.
 			if ( ! murni_peminjam( $user ) ) {
-				throw new Gagal( pesan_izin_lain() );
+				Gagal::lempar( pesan_izin_lain() );
 			}
 			Database\catat( 'sandi_baru', 'peminjam', $peminjam_id, array( 'user_id' => $user->ID ) );
 			wp_set_password( $sandi, $user->ID );
@@ -200,7 +200,7 @@ function hubungkan( int $peminjam_id, string $akun ): void {
 	$user = get_user_by( is_email( $akun ) ? 'email' : 'login', $akun );
 	if ( ! $user ) {
 		/* translators: %s: nama pengguna atau email. */
-		throw new Gagal( sprintf( __( 'Akun "%s" tidak ditemukan.', 'pikat-inventaris' ), $akun ) );
+		Gagal::lempar( sprintf( __( 'Akun "%s" tidak ditemukan.', 'pikat-inventaris' ), $akun ) );
 	}
 	Database\transaksi(
 		static function () use ( $peminjam_id, $user, $akun ): void {
@@ -221,7 +221,7 @@ function kunci_tanpa_akun( int $peminjam_id ): object {
 	$orang = Peminjam\kunci_aktif( $peminjam_id );
 	if ( null !== $orang->user_id ) {
 		/* translators: %s: nama peminjam. */
-		throw new Gagal( sprintf( __( '%s sudah punya akun.', 'pikat-inventaris' ), $orang->nama ) );
+		Gagal::lempar( sprintf( __( '%s sudah punya akun.', 'pikat-inventaris' ), $orang->nama ) );
 	}
 	return $orang;
 }
@@ -229,7 +229,7 @@ function kunci_tanpa_akun( int $peminjam_id ): object {
 function username_sah( string $isian ): string {
 	$username = strtolower( Teks\wajib( $isian, __( 'Nama pengguna', 'pikat-inventaris' ), 60 ) );
 	if ( ! preg_match( '/^[a-z0-9._-]{3,60}$/', $username ) || ! validate_username( $username ) ) {
-		throw new Gagal( __( 'Nama pengguna minimal 3 karakter, hanya huruf kecil, angka, titik, garis bawah, dan tanda hubung.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Nama pengguna minimal 3 karakter, hanya huruf kecil, angka, titik, garis bawah, dan tanda hubung.', 'pikat-inventaris' ) );
 	}
 	return $username;
 }

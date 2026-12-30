@@ -46,7 +46,7 @@ function sekarang(): array {
 function rentang( string $mulai, string $sampai ): object {
 	$rentang = Waktu\rentang( $mulai, $sampai );
 	if ( Waktu\tanggal( $rentang->sampai ) >= Waktu\tanggal( $rentang->mulai )->modify( '+2 years' ) ) {
-		throw new Gagal( __( 'Rentangnya paling panjang dua tahun. Pilih tanggal yang lebih dekat.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Rentangnya paling panjang dua tahun. Pilih tanggal yang lebih dekat.', 'pikat-inventaris' ) );
 	}
 	return $rentang;
 }

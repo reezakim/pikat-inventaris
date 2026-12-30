@@ -265,9 +265,9 @@ function terlambat( object $pinjaman ): void {
 function percobaan(): void {
 	$admin = wp_get_current_user();
 	if ( ! is_email( $admin->user_email ) ) {
-		throw new Gagal( __( 'Akunmu belum punya email. Isi dulu di Profil.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Akunmu belum punya email. Isi dulu di Profil.', 'pikat-inventaris' ) );
 	}
 	if ( ! kirim( $admin->user_email, __( 'Email percobaan', 'pikat-inventaris' ), __( 'Kalau email ini sampai, PIKAT bisa mengirim email dari situsmu.', 'pikat-inventaris' ), 'akun', (int) $admin->ID ) ) {
-		throw new Gagal( __( 'Server menolak emailnya. Periksa pengaturan email situsmu, atau pasang plugin SMTP.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Server menolak emailnya. Periksa pengaturan email situsmu, atau pasang plugin SMTP.', 'pikat-inventaris' ) );
 	}
 }

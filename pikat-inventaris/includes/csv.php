@@ -48,11 +48,11 @@ function baca( string $teks, array $wajib, array $lain ): array {
 		);
 	}
 	if ( ! $baris ) {
-		throw new Gagal( __( 'Berkasnya hanya berisi judul kolom, belum ada isinya.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Berkasnya hanya berisi judul kolom, belum ada isinya.', 'pikat-inventaris' ) );
 	}
 	if ( count( $baris ) > BARIS_MAKSIMAL ) {
 		/* translators: 1: jumlah baris terbanyak, 2: jumlah baris di berkasnya. */
-		throw new Gagal( sprintf( __( 'Sekali impor paling banyak %1$s baris, dan berkas ini punya %2$s. Pecah menjadi beberapa berkas.', 'pikat-inventaris' ), Teks\jumlah( BARIS_MAKSIMAL ), Teks\jumlah( count( $baris ) ) ) );
+		Gagal::lempar( sprintf( __( 'Sekali impor paling banyak %1$s baris, dan berkas ini punya %2$s. Pecah menjadi beberapa berkas.', 'pikat-inventaris' ), Teks\jumlah( BARIS_MAKSIMAL ), Teks\jumlah( count( $baris ) ) ) );
 	}
 	return compact( 'baris', 'diabaikan' );
 }
@@ -61,18 +61,18 @@ function baca( string $teks, array $wajib, array $lain ): array {
 function rapikan( string $teks ): string {
 	$simpan_ulang = __( 'Buka di Excel, pilih Simpan Sebagai, lalu pilih CSV UTF-8. Di Google Sheets, pilih Download, lalu Comma Separated Values.', 'pikat-inventaris' );
 	if ( str_starts_with( $teks, 'PK' ) || str_starts_with( $teks, "\xD0\xCF\x11\xE0" ) ) {
-		throw new Gagal( __( 'Ini berkas Excel, bukan CSV.', 'pikat-inventaris' ) . ' ' . $simpan_ulang );
+		Gagal::lempar( __( 'Ini berkas Excel, bukan CSV.', 'pikat-inventaris' ) . ' ' . $simpan_ulang );
 	}
 	if ( strlen( $teks ) > BYTE_MAKSIMAL ) {
-		throw new Gagal( pesan_besar() );
+		Gagal::lempar( pesan_besar() );
 	}
 	$teks = str_starts_with( $teks, BOM ) ? substr( $teks, strlen( BOM ) ) : $teks;
 	// U+FFFD adalah bekas huruf yang sudah rusak sebelum berkasnya sampai di sini.
 	if ( ! mb_check_encoding( $teks, 'UTF-8' ) || str_contains( $teks, "\u{FFFD}" ) || str_contains( $teks, "\0" ) ) {
-		throw new Gagal( __( 'Ada huruf yang rusak, karena berkasnya bukan UTF-8.', 'pikat-inventaris' ) . ' ' . $simpan_ulang );
+		Gagal::lempar( __( 'Ada huruf yang rusak, karena berkasnya bukan UTF-8.', 'pikat-inventaris' ) . ' ' . $simpan_ulang );
 	}
 	if ( kosong( array( $teks ) ) ) {
-		throw new Gagal( __( 'Berkasnya kosong.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Berkasnya kosong.', 'pikat-inventaris' ) );
 	}
 	// Excel di Windows memakai CRLF, dan Excel lama di Mac hanya CR, yang tidak dikenal fgetcsv().
 	return str_replace( array( "\r\n", "\r" ), "\n", $teks );
@@ -121,10 +121,10 @@ function pecah( string $teks ): array {
 	fclose( $berkas ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	if ( ! $utuh ) {
 		/* translators: %d: nomor baris. */
-		throw new Gagal( sprintf( __( 'Ada tanda petik dua yang tidak ditutup di baris %d, jadi baris sesudahnya ikut terbaca sebagai satu isian. Betulkan dulu tanda petiknya.', 'pikat-inventaris' ), $no ) );
+		Gagal::lempar( sprintf( __( 'Ada tanda petik dua yang tidak ditutup di baris %d, jadi baris sesudahnya ikut terbaca sebagai satu isian. Betulkan dulu tanda petiknya.', 'pikat-inventaris' ), $no ) );
 	}
 	if ( ! $hasil ) {
-		throw new Gagal( __( 'Berkasnya kosong.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Berkasnya kosong.', 'pikat-inventaris' ) );
 	}
 	return $hasil;
 }
@@ -143,7 +143,7 @@ function kenali_kolom( array $judul, array $wajib, array $lain ): array {
 			$diabaikan[] = Teks\bersihkan( $tulisan );
 		} elseif ( in_array( $nama, $kolom, true ) ) {
 			/* translators: %s: judul kolom. */
-			throw new Gagal( sprintf( __( 'Kolom "%s" ada dua kali. Hapus salah satunya.', 'pikat-inventaris' ), $nama ) );
+			Gagal::lempar( sprintf( __( 'Kolom "%s" ada dua kali. Hapus salah satunya.', 'pikat-inventaris' ), $nama ) );
 		} else {
 			$kolom[ $ke ] = $nama;
 		}
@@ -151,7 +151,7 @@ function kenali_kolom( array $judul, array $wajib, array $lain ): array {
 	$kurang = array_diff( $wajib, $kolom );
 	if ( $kurang ) {
 		$daftar = '"' . implode( '", "', $kurang ) . '"';
-		throw new Gagal(
+		Gagal::lempar(
 			$kolom
 				/* translators: %s: daftar judul kolom. */
 				? sprintf( __( 'Kolom %s belum ada. Tambahkan judulnya di baris pertama.', 'pikat-inventaris' ), $daftar )

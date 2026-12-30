@@ -29,12 +29,14 @@ const PILIH = 'SELECT j.*, k.nama AS kategori, k.ikon FROM %i j LEFT JOIN %i k O
 
 function ambil( int $id ): ?object {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 	return $wpdb->get_row( $wpdb->prepare( PILIH . 'WHERE j.id = %d', Database\tabel( 'jenis' ), Database\tabel( 'kategori' ), $id ) );
 }
 
 /** Sekali ambil, untuk daftar yang butuh merek dan kategorinya. @return array<int, object> Menurut ID, termasuk yang diarsipkan. */
 function semua(): array {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- PILIH teks tetap dari berkas ini.
 	return array_column( $wpdb->get_results( $wpdb->prepare( PILIH, Database\tabel( 'jenis' ), Database\tabel( 'kategori' ) ) ), null, 'id' );
 }
 
@@ -43,7 +45,9 @@ function daftar( bool $arsip = false, string $cari = '' ): array {
 	global $wpdb;
 	$pola = '%' . $wpdb->esc_like( $cari ) . '%';
 	return $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- dua placeholder lagi ada di PILIH.
 		$wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 			PILIH . 'WHERE ( j.diarsipkan_pada IS NOT NULL ) = %d
 				AND ( j.nama LIKE %s OR j.merek LIKE %s OR k.nama LIKE %s
 					OR EXISTS ( SELECT 1 FROM %i u WHERE u.jenis_id = j.id AND u.nomor LIKE %s ) )
@@ -200,11 +204,11 @@ function tulis( int $id, array $data, array $barang ): array {
 	} else {
 		$lama = kunci( $id );
 		if ( null !== $lama->diarsipkan_pada ) {
-			throw new Gagal( __( 'Jenis yang diarsipkan tidak bisa diubah.', 'pikat-inventaris' ) );
+			Gagal::lempar( __( 'Jenis yang diarsipkan tidak bisa diubah.', 'pikat-inventaris' ) );
 		}
 		if ( $lama->cara_catat !== $data['cara_catat'] && sudah_dipakai( $id ) ) {
 			/* translators: %s: nama jenis. */
-			throw new Gagal( sprintf( __( 'Cara mencatat %s tidak bisa diganti, karena sudah ada unit, stok, atau pengajuannya.', 'pikat-inventaris' ), $lama->nama ) );
+			Gagal::lempar( sprintf( __( 'Cara mencatat %s tidak bisa diganti, karena sudah ada unit, stok, atau pengajuannya.', 'pikat-inventaris' ), $lama->nama ) );
 		}
 		Database\perbarui( 'jenis', $data, array( 'id' => $id ), $ganda );
 		if ( $lama->nama !== $data['nama'] ) {
@@ -236,12 +240,12 @@ function arsipkan( int $id ): void {
 			$jenis = kunci( $id );
 			if ( null !== $jenis->diarsipkan_pada ) {
 				/* translators: %s: nama jenis. */
-				throw new Gagal( sprintf( __( '%s sudah diarsipkan.', 'pikat-inventaris' ), $jenis->nama ) );
+				Gagal::lempar( sprintf( __( '%s sudah diarsipkan.', 'pikat-inventaris' ), $jenis->nama ) );
 			}
 			$aktif = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE jenis_id = %d AND diarsipkan_pada IS NULL', Database\tabel( 'unit' ), $id ) );
 			if ( $aktif ) {
 				/* translators: 1: nama jenis, 2: jumlah unit. */
-				throw new Gagal( sprintf( __( '%1$s masih punya %2$d unit aktif. Arsipkan dulu unitnya.', 'pikat-inventaris' ), $jenis->nama, $aktif ) );
+				Gagal::lempar( sprintf( __( '%1$s masih punya %2$d unit aktif. Arsipkan dulu unitnya.', 'pikat-inventaris' ), $jenis->nama, $aktif ) );
 			}
 			if ( habis_pakai( $jenis ) ) {
 				pastikan_stok_selesai( $jenis );
@@ -257,11 +261,11 @@ function pastikan_stok_selesai( object $jenis ): void {
 	$stok = Stok\hitungan( array( (int) $jenis->id ), true )[ (int) $jenis->id ];
 	if ( $stok['saldo'] ) {
 		/* translators: 1: nama jenis, 2: jumlah beserta satuannya. */
-		throw new Gagal( sprintf( __( '%1$s masih punya stok %2$s. Keluarkan atau koreksi dulu sampai 0.', 'pikat-inventaris' ), $jenis->nama, Teks\jumlah( $stok['saldo'], $jenis->satuan ) ) );
+		Gagal::lempar( sprintf( __( '%1$s masih punya stok %2$s. Keluarkan atau koreksi dulu sampai 0.', 'pikat-inventaris' ), $jenis->nama, Teks\jumlah( $stok['saldo'], $jenis->satuan ) ) );
 	}
 	if ( $stok['dijanjikan'] ) {
 		/* translators: 1: jumlah beserta satuannya, 2: nama jenis. */
-		throw new Gagal( sprintf( __( '%1$s %2$s sudah disetujui tapi belum diambil. Selesaikan dulu pengajuannya.', 'pikat-inventaris' ), Teks\jumlah( $stok['dijanjikan'], $jenis->satuan ), $jenis->nama ) );
+		Gagal::lempar( sprintf( __( '%1$s %2$s sudah disetujui tapi belum diambil. Selesaikan dulu pengajuannya.', 'pikat-inventaris' ), Teks\jumlah( $stok['dijanjikan'], $jenis->satuan ), $jenis->nama ) );
 	}
 }
 
@@ -274,7 +278,7 @@ function kunci_aktif( int $id ): object {
 	$pesan = __( 'Pilih jenis barang yang masih aktif.', 'pikat-inventaris' );
 	$jenis = Database\kunci_baris( 'jenis', $id, $pesan );
 	if ( null !== $jenis->diarsipkan_pada ) {
-		throw new Gagal( $pesan );
+		Gagal::lempar( $pesan );
 	}
 	return $jenis;
 }
@@ -284,7 +288,7 @@ function kunci_untuk_unit( int $id ): object {
 	$jenis = kunci_aktif( $id );
 	if ( habis_pakai( $jenis ) ) {
 		/* translators: %s: nama jenis. */
-		throw new Gagal( sprintf( __( '%s barang habis pakai, jadi tidak punya unit. Tambah stoknya di menu Stok.', 'pikat-inventaris' ), $jenis->nama ) );
+		Gagal::lempar( sprintf( __( '%s barang habis pakai, jadi tidak punya unit. Tambah stoknya di menu Stok.', 'pikat-inventaris' ), $jenis->nama ) );
 	}
 	return $jenis;
 }
@@ -298,7 +302,7 @@ function cara_catat( int $id, array $isian ): array {
 	$lama = $id && ! isset( $isian['cara_catat'], $isian['satuan'] ) ? ambil( $id ) : null;
 	$cara = $isian['cara_catat'] ?? $lama->cara_catat ?? CARA_CATAT[0];
 	if ( ! in_array( $cara, CARA_CATAT, true ) ) {
-		throw new Gagal( __( 'Pilih cara mencatat barangnya.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih cara mencatat barangnya.', 'pikat-inventaris' ) );
 	}
 	return array(
 		'cara_catat' => $cara,
@@ -308,7 +312,7 @@ function cara_catat( int $id, array $isian ): array {
 
 function periksa_isian( array $isian ): array {
 	if ( ! in_array( $isian['izin'], IZIN, true ) ) {
-		throw new Gagal( __( 'Pilih izin pengajuan dari daftar.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih izin pengajuan dari daftar.', 'pikat-inventaris' ) );
 	}
 	return array(
 		'nama'           => Teks\wajib( $isian['nama'], __( 'Nama jenis', 'pikat-inventaris' ), 191 ),
@@ -326,7 +330,7 @@ function batas_per_orang( string $nilai ): ?int {
 	}
 	if ( ! preg_match( '/^[0-9]{1,4}$/', $nilai ) || 0 === (int) $nilai ) {
 		/* translators: %d: angka terbesar. */
-		throw new Gagal( sprintf( __( 'Paling banyak per orang diisi angka 1 sampai %d, atau dikosongkan.', 'pikat-inventaris' ), MAKS_PER_ORANG ) );
+		Gagal::lempar( sprintf( __( 'Paling banyak per orang diisi angka 1 sampai %d, atau dikosongkan.', 'pikat-inventaris' ), MAKS_PER_ORANG ) );
 	}
 	return (int) $nilai;
 }

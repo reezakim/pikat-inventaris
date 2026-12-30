@@ -107,13 +107,13 @@ function saringan( string $petugas, string $aksi, string $mulai, string $sampai 
 /** Terbaru dulu. */
 function daftar( array $saringan, int $halaman ): array {
 	global $wpdb;
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- syaratnya disusun saringan() dari teks tetap.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- syaratnya disusun saringan() dari teks tetap.
 	return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$saringan['syarat']} ORDER BY id DESC LIMIT %d OFFSET %d", Database\tabel( 'log' ), ...$saringan['nilai'], ...array( PER_HALAMAN, ( max( 1, $halaman ) - 1 ) * PER_HALAMAN ) ) );
 }
 
 function jumlah( array $saringan ): int {
 	global $wpdb;
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- syaratnya disusun saringan() dari teks tetap.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- syaratnya disusun saringan() dari teks tetap.
 	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE {$saringan['syarat']}", Database\tabel( 'log' ), ...$saringan['nilai'] ) );
 }
 
@@ -179,7 +179,7 @@ function sasaran( array $baris ): array {
 function ambil_nama( array $kueri, array $id ): array {
 	global $wpdb;
 	$tanda = implode( ', ', array_fill( 0, count( $id ), '%d' ) );
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- teks tetap dan deretan %d.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- teks tetap dari sasaran() dan deretan %d.
 	return array_column( $wpdb->get_results( $wpdb->prepare( "{$kueri[0]} IN ( $tanda )", ...array_map( 'Pikat\\Database\\tabel', $kueri[1] ), ...array_values( $id ) ) ), null, 'id' );
 }
 

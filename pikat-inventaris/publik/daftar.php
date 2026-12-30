@@ -32,19 +32,18 @@ function kiriman_gagal( ?array $baru = null ): array {
 
 /** Dipanggil sebelum ada keluaran, karena yang berhasil langsung dibuatkan login lalu dialihkan. */
 function terima_kiriman_daftar(): void {
-	if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || 'daftar' !== bagian_diminta() || is_user_logged_in() ) {
+	if ( 'post' !== sanitize_key( $_SERVER['REQUEST_METHOD'] ?? '' ) || 'daftar' !== bagian_diminta() || is_user_logged_in() ) {
 		return;
 	}
 	// Kode dulu, lalu nonce, baru isiannya (P-3). Tanpa kode yang benar, halamannya hanya menjawab tautannya tidak berlaku.
 	if ( ! Pendaftaran\kode_sah( Admin\teks_alamat( 'kode' ) ) ) {
 		return;
 	}
-	$nonce = $_POST['_wpnonce'] ?? '';
-	$segar = is_string( $nonce ) && wp_verify_nonce( sanitize_key( $nonce ), 'pikat_daftar' );
+	$segar = (bool) wp_verify_nonce( sanitize_key( $_POST['_wpnonce'] ?? '' ), 'pikat_daftar' );
 	$isian = kiriman_data_diri( true );
 	try {
 		if ( ! $segar ) {
-			throw new Gagal( __( 'Formnya terbuka terlalu lama. Periksa isiannya, lalu kirim sekali lagi.', 'pikat-inventaris' ) );
+			Gagal::lempar( __( 'Formnya terbuka terlalu lama. Periksa isiannya, lalu kirim sekali lagi.', 'pikat-inventaris' ) );
 		}
 		$user_id = Pendaftaran\daftar(
 			$isian + array(

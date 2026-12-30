@@ -59,7 +59,8 @@ function peminjam_atau_penjelasan(): ?object {
 
 /** @return array<int, int> */
 function pilihan_alamat(): array {
-	return jumlah_per_jenis( wp_unslash( $_GET['pilih'] ?? array() ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- hanya membaca tampilan, dan jumlah_per_jenis() mengambil angkanya saja.
+	return jumlah_per_jenis( wp_unslash( $_GET['pilih'] ?? array() ) );
 }
 
 /** Yang boleh dipilih di halaman. Aturan sebenarnya, termasuk yang sudah dipegang, ada di Pengajuan\ajukan(). */

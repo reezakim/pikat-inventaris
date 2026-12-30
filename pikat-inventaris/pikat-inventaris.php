@@ -52,6 +52,7 @@ require_once __DIR__ . '/includes/laporan.php';
 require_once __DIR__ . '/includes/kop.php';
 require_once __DIR__ . '/includes/log.php';
 require_once __DIR__ . '/includes/hapus-data.php';
+require_once __DIR__ . '/includes/privasi.php';
 require_once __DIR__ . '/includes/pemasangan.php';
 
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\Pemasangan\\aktifkan' );
@@ -68,6 +69,8 @@ add_action( 'admin_page_access_denied', __NAMESPACE__ . '\\Akun\\alihkan_dari_da
 add_filter( 'show_admin_bar', __NAMESPACE__ . '\\Akun\\bilah_admin' );
 add_action( 'deleted_user', __NAMESPACE__ . '\\Akun\\lepas' );
 add_filter( 'pre_handle_404', __NAMESPACE__ . '\\Akun\\sembunyikan_arsip', 10, 2 );
+
+add_action( 'admin_init', __NAMESPACE__ . '\\Privasi\\sarankan' );
 
 add_action( 'init', __NAMESPACE__ . '\\Pemeriksa\\jadwalkan' );
 // Di luar is_admin(), karena WP-Cron tidak berjalan di dashboard.

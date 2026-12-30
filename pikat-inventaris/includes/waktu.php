@@ -26,13 +26,13 @@ function geser( string $utc, int $jam ): string {
 function dari_form( string $isian, string $label ): string {
 	if ( '' === $isian ) {
 		/* translators: %s: nama isian. */
-		throw new Gagal( sprintf( __( '%s wajib diisi.', 'pikat-inventaris' ), $label ) );
+		Gagal::lempar( sprintf( __( '%s wajib diisi.', 'pikat-inventaris' ), $label ) );
 	}
 	$waktu = \DateTimeImmutable::createFromFormat( '!' . FORMAT_FORM, $isian, wp_timezone() );
 	// PHP menggeser 31 Februari menjadi 3 Maret tanpa protes, jadi hasilnya dicocokkan lagi.
 	if ( ! $waktu || $waktu->format( FORMAT_FORM ) !== $isian ) {
 		/* translators: %s: nama isian. */
-		throw new Gagal( sprintf( __( '%s tidak dikenali. Pilih tanggal dan jamnya lagi.', 'pikat-inventaris' ), $label ) );
+		Gagal::lempar( sprintf( __( '%s tidak dikenali. Pilih tanggal dan jamnya lagi.', 'pikat-inventaris' ), $label ) );
 	}
 	return $waktu->setTimezone( new \DateTimeZone( 'UTC' ) )->format( FORMAT_DB );
 }
@@ -48,7 +48,7 @@ function rentang( string $mulai, string $sampai ): object {
 	$akhir = '' === $sampai ? lokal( sekarang() )->setTime( 0, 0 ) : tanggal( $sampai );
 	$awal  = '' === $mulai ? $akhir->modify( '-29 days' ) : tanggal( $mulai );
 	if ( $awal > $akhir ) {
-		throw new Gagal( __( 'Rentang tanggalnya terbalik. Tanggal mulai harus sebelum tanggal sampai.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Rentang tanggalnya terbalik. Tanggal mulai harus sebelum tanggal sampai.', 'pikat-inventaris' ) );
 	}
 	$utc = static fn( \DateTimeImmutable $hari ) => $hari->setTimezone( new \DateTimeZone( 'UTC' ) )->format( FORMAT_DB );
 	return (object) array(
@@ -65,7 +65,7 @@ function tanggal( string $isian ): \DateTimeImmutable {
 	$hari = \DateTimeImmutable::createFromFormat( '!Y-m-d', $isian, wp_timezone() );
 	if ( ! $hari || $hari->format( 'Y-m-d' ) !== $isian ) {
 		/* translators: %s: tanggal yang ditulis. */
-		throw new Gagal( sprintf( __( 'Tanggal "%s" tidak dikenali. Pilih lagi dari kalendernya.', 'pikat-inventaris' ), $isian ) );
+		Gagal::lempar( sprintf( __( 'Tanggal "%s" tidak dikenali. Pilih lagi dari kalendernya.', 'pikat-inventaris' ), $isian ) );
 	}
 	return $hari;
 }

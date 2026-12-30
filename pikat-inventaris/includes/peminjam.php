@@ -73,6 +73,7 @@ function riwayat( int $id ): array {
 /** Yang belum berakhir, termasuk yang tinggal menunggu diperiksa petugas. */
 function jumlah_berjalan( int $id ): int {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- SUDAH_BERAKHIR berisi dua status.
 	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE peminjam_id = %d AND status NOT IN ( %s, %s )', Database\tabel( 'pinjaman' ), $id, ...SUDAH_BERAKHIR ) );
 }
 
@@ -92,9 +93,9 @@ function tanggungan( int $id ): array {
 function semua_tanggungan( int $id = 0 ): array {
 	global $wpdb;
 	$beres = implode( ', ', array_fill( 0, count( Penerimaan\SUDAH_BERES ), '%s' ) );
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $beres hanya berisi %s, sebanyak SUDAH_BERES.
 	$baris = $wpdb->get_results(
 		$wpdb->prepare(
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $beres hanya berisi %s.
 			"SELECT p.*, u.nomor, u.nama AS nama_unit, t.nama AS tempat_asal
 			FROM %i p JOIN %i u ON u.id = p.unit_id LEFT JOIN %i t ON t.id = u.tempat_asal_id
 			WHERE p.peminjam_id IS NOT NULL AND ( 0 = %d OR p.peminjam_id = %d )
@@ -112,6 +113,7 @@ function semua_tanggungan( int $id = 0 ): array {
 			...Penerimaan\SUDAH_BERES
 		)
 	);
+	// phpcs:enable
 	$hasil = array();
 	foreach ( $baris as $pinjaman ) {
 		$hasil[ (int) $pinjaman->peminjam_id ][] = $pinjaman;
@@ -200,16 +202,16 @@ function arsipkan( int $id ): void {
 			$tanggungan = tanggungan( $id );
 			if ( $tanggungan ) {
 				/* translators: 1: nama peminjam, 2: daftar nomor unit. */
-				throw new Gagal( sprintf( __( '%1$s masih punya tanggungan: %2$s. Selesaikan dulu sebelum diarsipkan.', 'pikat-inventaris' ), $orang->nama, implode( ', ', array_column( $tanggungan, 'nomor' ) ) ) );
+				Gagal::lempar( sprintf( __( '%1$s masih punya tanggungan: %2$s. Selesaikan dulu sebelum diarsipkan.', 'pikat-inventaris' ), $orang->nama, implode( ', ', array_column( $tanggungan, 'nomor' ) ) ) );
 			}
 			$siap = Pengajuan\habis_pakai_siap( $id );
 			if ( $siap ) {
 				/* translators: 1: nama peminjam, 2: misalnya 20 meter Kabel UTP. */
-				throw new Gagal( sprintf( __( '%1$s masih ditunggu untuk mengambil %2$s. Serahkan atau lepas dulu sebelum diarsipkan.', 'pikat-inventaris' ), $orang->nama, Pengajuan\ringkas_isi( $siap, 'jumlah_disetujui' ) ) );
+				Gagal::lempar( sprintf( __( '%1$s masih ditunggu untuk mengambil %2$s. Serahkan atau lepas dulu sebelum diarsipkan.', 'pikat-inventaris' ), $orang->nama, Pengajuan\ringkas_isi( $siap, 'jumlah_disetujui' ) ) );
 			}
 			if ( Pengajuan\jumlah_menunggu( $id ) ) {
 				/* translators: %s: nama peminjam. */
-				throw new Gagal( sprintf( __( '%s masih punya pengajuan yang menunggu. Putuskan dulu sebelum diarsipkan.', 'pikat-inventaris' ), $orang->nama ) );
+				Gagal::lempar( sprintf( __( '%s masih punya pengajuan yang menunggu. Putuskan dulu sebelum diarsipkan.', 'pikat-inventaris' ), $orang->nama ) );
 			}
 			Database\perbarui( 'peminjam', array( 'diarsipkan_pada' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
 			Database\catat( 'arsipkan', 'peminjam', $id );
@@ -224,7 +226,7 @@ function pulihkan( int $id ): void {
 			$orang = Database\kunci_baris( 'peminjam', $id, __( 'Peminjam tidak ditemukan.', 'pikat-inventaris' ) );
 			if ( null === $orang->diarsipkan_pada ) {
 				/* translators: %s: nama peminjam. */
-				throw new Gagal( sprintf( __( '%s tidak sedang diarsipkan.', 'pikat-inventaris' ), $orang->nama ) );
+				Gagal::lempar( sprintf( __( '%s tidak sedang diarsipkan.', 'pikat-inventaris' ), $orang->nama ) );
 			}
 			Database\perbarui( 'peminjam', array( 'diarsipkan_pada' => null ), array( 'id' => $id ) );
 			Database\catat( 'pulihkan', 'peminjam', $id );
@@ -237,7 +239,7 @@ function kunci_aktif( int $id ): object {
 	$orang = Database\kunci_baris( 'peminjam', $id, __( 'Peminjam tidak ditemukan.', 'pikat-inventaris' ) );
 	if ( null !== $orang->diarsipkan_pada ) {
 		/* translators: %s: nama peminjam. */
-		throw new Gagal( sprintf( __( 'Data %s sudah diarsipkan. Kembalikan dulu dari arsip di menu Peminjam.', 'pikat-inventaris' ), $orang->nama ) );
+		Gagal::lempar( sprintf( __( 'Data %s sudah diarsipkan. Kembalikan dulu dari arsip di menu Peminjam.', 'pikat-inventaris' ), $orang->nama ) );
 	}
 	return $orang;
 }
@@ -245,12 +247,12 @@ function kunci_aktif( int $id ): object {
 function periksa_isian( array $isian ): array {
 	$email = Teks\opsional( $isian['email'] ?? '', __( 'Email', 'pikat-inventaris' ), 191 );
 	if ( null !== $email && ! is_email( $email ) ) {
-		throw new Gagal( __( 'Email tidak dikenali. Contoh yang benar: nama@contoh.com.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Email tidak dikenali. Contoh yang benar: nama@contoh.com.', 'pikat-inventaris' ) );
 	}
 	// Yang tidak disebut tidak ikut disimpan. Tanpa ini, mengubah nomor WhatsApp bisa mengembalikan golongannya diam-diam.
 	$golongan = isset( $isian['golongan'] ) ? array( 'golongan' => $isian['golongan'] ) : array();
 	if ( $golongan && ! in_array( $golongan['golongan'], GOLONGAN, true ) ) {
-		throw new Gagal( __( 'Pilih golongan dari daftar.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih golongan dari daftar.', 'pikat-inventaris' ) );
 	}
 	return $golongan + array(
 		'nama'      => Teks\wajib( $isian['nama'] ?? '', __( 'Nama peminjam', 'pikat-inventaris' ), 191 ),
@@ -270,7 +272,7 @@ function nomor_whatsapp( string $isian ): ?string {
 	}
 	$nomor = (string) preg_replace( '/^0/', '62', $nomor );
 	if ( ! preg_match( '/^[0-9]{9,15}$/', $nomor ) ) {
-		throw new Gagal( __( 'Nomor WhatsApp tidak dikenali. Isi angkanya saja, misalnya 0812 3456 7890.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Nomor WhatsApp tidak dikenali. Isi angkanya saja, misalnya 0812 3456 7890.', 'pikat-inventaris' ) );
 	}
 	return $nomor;
 }
@@ -288,7 +290,7 @@ function pastikan_bukan_kembar( string $nama, string $dikonfirmasi, int $kecuali
 	if ( $kembar ) {
 		$sebutan = implode( ', ', array_map( static fn( $o ) => sebutan( $o->nama, $o->kelompok ), $kembar ) );
 		/* translators: %s: nama peminjam yang sudah ada. */
-		throw new Gagal( sprintf( __( 'Sudah ada %s. Pakai yang itu, atau simpan sebagai orang lain?', 'pikat-inventaris' ), $sebutan ) );
+		Gagal::lempar( sprintf( __( 'Sudah ada %s. Pakai yang itu, atau simpan sebagai orang lain?', 'pikat-inventaris' ), $sebutan ) );
 	}
 }
 

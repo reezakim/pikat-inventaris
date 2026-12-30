@@ -32,7 +32,7 @@ function wajib( string $nilai, string $label, int $maksimal ): string {
 	$nilai = trim( $nilai );
 	if ( '' === $nilai ) {
 		/* translators: %s: nama isian. */
-		throw new Gagal( sprintf( __( '%s wajib diisi.', 'pikat-inventaris' ), $label ) );
+		Gagal::lempar( sprintf( __( '%s wajib diisi.', 'pikat-inventaris' ), $label ) );
 	}
 	return batasi( $nilai, $label, $maksimal );
 }
@@ -47,7 +47,7 @@ function opsional( string $nilai, string $label, int $maksimal ): ?string {
 function batasi( string $nilai, string $label, int $maksimal ): string {
 	if ( mb_strlen( $nilai ) > $maksimal ) {
 		/* translators: 1: nama isian, 2: jumlah karakter. */
-		throw new Gagal( sprintf( __( '%1$s paling panjang %2$d karakter.', 'pikat-inventaris' ), $label, $maksimal ) );
+		Gagal::lempar( sprintf( __( '%1$s paling panjang %2$d karakter.', 'pikat-inventaris' ), $label, $maksimal ) );
 	}
 	return $nilai;
 }

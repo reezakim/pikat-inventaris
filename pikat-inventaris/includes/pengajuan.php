@@ -41,7 +41,7 @@ const PILIH = 'SELECT a.*, orang.nama AS peminjam_nama, orang.kelompok AS peminj
 function ajukan( int $peminjam_id, array $isian ): int {
 	$jumlah = array_filter( $isian['jumlah'], static fn( int $n ) => $n > 0 );
 	if ( ! $jumlah ) {
-		throw new Gagal( __( 'Pilih barangnya dulu, minimal satu.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih barangnya dulu, minimal satu.', 'pikat-inventaris' ) );
 	}
 	array_walk( $jumlah, static fn( int $n ) => Stok\pastikan_jumlah( $n ) );
 	// Urut ID, supaya dua pengajuan yang mengunci jenis yang sama tidak saling menunggu tanpa akhir.
@@ -58,7 +58,7 @@ function ajukan( int $peminjam_id, array $isian ): int {
 			$alat     = array_filter( $jumlah, static fn( int $jenis_id ) => ! Jenis\habis_pakai( $semua[ $jenis_id ] ), ARRAY_FILTER_USE_KEY );
 			if ( array_sum( $alat ) > UNIT_SEKALIGUS ) {
 				/* translators: %d: jumlah unit terbanyak. */
-				throw new Gagal( sprintf( __( 'Satu pengajuan paling banyak %d unit.', 'pikat-inventaris' ), UNIT_SEKALIGUS ) );
+				Gagal::lempar( sprintf( __( 'Satu pengajuan paling banyak %d unit.', 'pikat-inventaris' ), UNIT_SEKALIGUS ) );
 			}
 			$id = Database\sisip(
 				'pengajuan',
@@ -107,7 +107,7 @@ function jenis_diminta( array $id, string $golongan ): array {
 	foreach ( $id as $satu ) {
 		$semua[ $satu ] = Database\kunci_baris( 'jenis', $satu, $pesan );
 		if ( ! Jenis\boleh_diajukan( $semua[ $satu ], $golongan ) ) {
-			throw new Gagal( $pesan );
+			Gagal::lempar( $pesan );
 		}
 	}
 	return $semua;
@@ -121,10 +121,10 @@ function periksa_batas( object $jenis, int $diminta, int $dipegang ): void {
 	$tulis = static fn( int $n ) => Teks\jumlah( $n, $jenis->satuan );
 	if ( 0 === $dipegang ) {
 		/* translators: 1: nama jenis, 2: jumlah. */
-		throw new Gagal( sprintf( __( '%1$s paling banyak %2$s per orang.', 'pikat-inventaris' ), $jenis->nama, $tulis( $batas ) ) );
+		Gagal::lempar( sprintf( __( '%1$s paling banyak %2$s per orang.', 'pikat-inventaris' ), $jenis->nama, $tulis( $batas ) ) );
 	}
 	$sisa = max( 0, $batas - $dipegang );
-	throw new Gagal(
+	Gagal::lempar(
 		$sisa
 			/* translators: 1: nama jenis, 2: batas, 3: jumlah yang dipegang, 4: sisa. */
 			? sprintf( __( '%1$s paling banyak %2$s per orang. Kamu sudah mengajukan atau membawa %3$s, jadi paling banyak %4$s lagi.', 'pikat-inventaris' ), $jenis->nama, $tulis( $batas ), $tulis( $dipegang ), $tulis( $sisa ) )
@@ -141,9 +141,9 @@ function periksa_batas( object $jenis, int $diminta, int $dipegang ): void {
 function dipegang( int $peminjam_id ): array {
 	global $wpdb;
 	$status = implode( ', ', array_fill( 0, count( MASIH_DIPEGANG ), '%s' ) );
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $status hanya berisi %s, sebanyak MASIH_DIPEGANG.
 	$baris  = $wpdb->get_results(
 		$wpdb->prepare(
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $status hanya berisi %s.
 			"SELECT jenis_id, SUM( jumlah ) AS jumlah FROM (
 				SELECT i.jenis_id, i.jumlah_diminta AS jumlah FROM %i i JOIN %i a ON a.id = i.pengajuan_id
 					WHERE a.peminjam_id = %d AND a.status = 'menunggu'
@@ -166,6 +166,7 @@ function dipegang( int $peminjam_id ): array {
 			...MASIH_DIPEGANG
 		)
 	);
+	// phpcs:enable
 	return array_map( 'intval', array_column( $baris, 'jumlah', 'jenis_id' ) );
 }
 
@@ -176,7 +177,7 @@ function batalkan( int $id, int $peminjam_id ): void {
 			$pengajuan = Database\kunci_baris( 'pengajuan', $id, pesan_tidak_ditemukan() );
 			// Jawabannya sama dengan ID yang tidak ada, supaya keberadaan pengajuan orang lain tidak bocor (J-3).
 			if ( (int) $pengajuan->peminjam_id !== $peminjam_id ) {
-				throw new Gagal( pesan_tidak_ditemukan() );
+				Gagal::lempar( pesan_tidak_ditemukan() );
 			}
 			putuskan( $pengajuan, 'dibatalkan' );
 			Database\catat( 'batalkan', 'pengajuan', $id );
@@ -187,7 +188,7 @@ function batalkan( int $id, int $peminjam_id ): void {
 /** Dipanggil di dalam transaksi, setelah barisnya dikunci. */
 function putuskan( object $pengajuan, string $ke, array $data = array() ): void {
 	if ( 'menunggu' !== $pengajuan->status ) {
-		throw new Gagal( __( 'Pengajuan ini sudah diputuskan atau dibatalkan. Lihat keadaan terbarunya di bawah.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pengajuan ini sudah diputuskan atau dibatalkan. Lihat keadaan terbarunya di bawah.', 'pikat-inventaris' ) );
 	}
 	Database\perbarui(
 		'pengajuan',
@@ -212,18 +213,18 @@ function setujui( int $id, array $unit_id, string $tenggat, array $jumlah = arra
 	$unit_id = array_unique( $unit_id );
 	array_walk( $jumlah, static fn( int $n ) => Stok\pastikan_jumlah( $n, '', 0 ) );
 	if ( ! $unit_id && ! array_filter( $jumlah ) ) {
-		throw new Gagal( __( 'Berikan minimal satu barang. Kalau tidak ada yang bisa diberikan, pakai Tolak dan tulis alasannya.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Berikan minimal satu barang. Kalau tidak ada yang bisa diberikan, pakai Tolak dan tulis alasannya.', 'pikat-inventaris' ) );
 	}
 	sort( $unit_id );
 	$tenggat = $unit_id ? Pinjaman\tenggat_sah( $tenggat ) : null;
 	// Isi pengajuan tidak berubah setelah dikirim, jadi aman dibaca sebelum transaksi.
 	$awal = ambil( $id );
 	if ( ! $awal ) {
-		throw new Gagal( pesan_tidak_ditemukan() );
+		Gagal::lempar( pesan_tidak_ditemukan() );
 	}
 	$habis = array_filter( array_column( $awal->isi, null, 'id' ), __NAMESPACE__ . '\\habis_pakai' );
 	if ( array_diff_key( $jumlah, $habis ) ) {
-		throw new Gagal( pesan_bukan_isi() );
+		Gagal::lempar( pesan_bukan_isi() );
 	}
 
 	Database\transaksi(
@@ -246,14 +247,14 @@ function setujui( int $id, array $unit_id, string $tenggat, array $jumlah = arra
 				$isi  = $semua_isi[ $unit->jenis_id ] ?? null;
 				if ( ! $isi ) {
 					/* translators: %s: nomor unit. */
-					throw new Gagal( sprintf( __( '%s tidak termasuk barang yang diajukan.', 'pikat-inventaris' ), $unit->nomor ) );
+					Gagal::lempar( sprintf( __( '%s tidak termasuk barang yang diajukan.', 'pikat-inventaris' ), $unit->nomor ) );
 				}
 				pastikan_masih_boleh( $jenis[ (int) $unit->jenis_id ], $orang->golongan );
 				Pinjaman\pastikan_tersedia( $unit );
 				$diberikan[ (int) $isi->id ] = ( $diberikan[ (int) $isi->id ] ?? 0 ) + 1;
 				if ( $diberikan[ (int) $isi->id ] > (int) $isi->jumlah_diminta ) {
 					/* translators: 1: nama jenis, 2: jumlah. */
-					throw new Gagal( sprintf( __( '%1$s hanya diminta %2$d. Lepas centang yang lebih.', 'pikat-inventaris' ), $isi->nama_jenis, $isi->jumlah_diminta ) );
+					Gagal::lempar( sprintf( __( '%1$s hanya diminta %2$d. Lepas centang yang lebih.', 'pikat-inventaris' ), $isi->nama_jenis, $isi->jumlah_diminta ) );
 				}
 				Database\sisip(
 					'pinjaman',
@@ -293,7 +294,7 @@ function setujui( int $id, array $unit_id, string $tenggat, array $jumlah = arra
 function pastikan_masih_boleh( object $jenis, string $golongan ): void {
 	if ( ! Jenis\boleh_diajukan( $jenis, $golongan ) ) {
 		/* translators: %s: nama jenis. */
-		throw new Gagal( sprintf( __( '%s tidak lagi boleh diajukan peminjam ini. Jangan berikan barangnya, atau tolak pengajuannya.', 'pikat-inventaris' ), $jenis->nama ) );
+		Gagal::lempar( sprintf( __( '%s tidak lagi boleh diajukan peminjam ini. Jangan berikan barangnya, atau tolak pengajuannya.', 'pikat-inventaris' ), $jenis->nama ) );
 	}
 }
 
@@ -314,11 +315,11 @@ function periksa_janji( array $jumlah, array $habis ): void {
 		$tersedia = $stok[ (int) $isi->jenis_id ]['tersedia'];
 		if ( $banyak > (int) $isi->jumlah_diminta ) {
 			/* translators: 1: nama jenis, 2: jumlah beserta satuannya. */
-			throw new Gagal( sprintf( __( '%1$s hanya diminta %2$s.', 'pikat-inventaris' ), $isi->nama_jenis, Teks\jumlah( (int) $isi->jumlah_diminta, $isi->satuan ) ) );
+			Gagal::lempar( sprintf( __( '%1$s hanya diminta %2$s.', 'pikat-inventaris' ), $isi->nama_jenis, Teks\jumlah( (int) $isi->jumlah_diminta, $isi->satuan ) ) );
 		}
 		if ( $banyak > $tersedia ) {
 			/* translators: 1: nama jenis, 2: jumlah beserta satuannya. */
-			throw new Gagal( sprintf( __( '%1$s yang tersedia %2$s, karena sisanya sudah keluar atau dijanjikan ke orang lain. Kurangi jumlahnya.', 'pikat-inventaris' ), $isi->nama_jenis, Teks\jumlah( $tersedia, $isi->satuan ) ) );
+			Gagal::lempar( sprintf( __( '%1$s yang tersedia %2$s, karena sisanya sudah keluar atau dijanjikan ke orang lain. Kurangi jumlahnya.', 'pikat-inventaris' ), $isi->nama_jenis, Teks\jumlah( $tersedia, $isi->satuan ) ) );
 		}
 	}
 }
@@ -350,7 +351,7 @@ function serahkan( int $id, array $dibawa, string $tenggat, array $diambil = arr
 	}
 	$diambil = array_filter( $diambil );
 	if ( ! $dibawa && ! $diambil ) {
-		throw new Gagal( __( 'Pilih unit atau isi jumlah yang diambil, minimal satu.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Pilih unit atau isi jumlah yang diambil, minimal satu.', 'pikat-inventaris' ) );
 	}
 	$tenggat = $dibawa ? Pinjaman\tenggat_sah( $tenggat ) : null;
 	$awal    = Pinjaman\baca_awal( array_keys( $dibawa ) );
@@ -368,7 +369,7 @@ function serahkan( int $id, array $dibawa, string $tenggat, array $diambil = arr
 function serahkan_unit( int $id, object $pinjaman, array $dibawa, string $tenggat ): void {
 	if ( (int) $pinjaman->pengajuan_id !== $id ) {
 		/* translators: %s: nomor unit. */
-		throw new Gagal( sprintf( __( '%s tidak termasuk pengajuan ini.', 'pikat-inventaris' ), $pinjaman->nomor ) );
+		Gagal::lempar( sprintf( __( '%s tidak termasuk pengajuan ini.', 'pikat-inventaris' ), $pinjaman->nomor ) );
 	}
 	$barang = Pinjaman\barang_dibawa( Unit\kelengkapan( (int) $pinjaman->unit_id ), $dibawa );
 	Pinjaman\pindah_status(
@@ -398,19 +399,19 @@ function serahkan_stok( object $pengajuan, array $diambil ): void {
 	foreach ( $diambil as $isi_id => $per_stok ) {
 		$isi = $semua[ $isi_id ] ?? null;
 		if ( ! $isi || ! habis_pakai( $isi ) ) {
-			throw new Gagal( pesan_bukan_isi() );
+			Gagal::lempar( pesan_bukan_isi() );
 		}
 		if ( ! belum_diambil( $isi ) ) {
 			/* translators: %s: nama barang. */
-			throw new Gagal( sprintf( __( '%s sudah diserahkan atau dilepas, mungkin oleh petugas lain. Lihat keadaan terbarunya di bawah.', 'pikat-inventaris' ), $isi->nama_jenis ), Gagal::MUAT_ULANG );
+			Gagal::lempar( sprintf( __( '%s sudah diserahkan atau dilepas, mungkin oleh petugas lain. Lihat keadaan terbarunya di bawah.', 'pikat-inventaris' ), $isi->nama_jenis ), Gagal::MUAT_ULANG );
 		}
 		if ( array_sum( $per_stok ) > (int) $isi->jumlah_disetujui ) {
 			/* translators: 1: nama barang, 2: jumlah beserta satuannya. */
-			throw new Gagal( sprintf( __( '%1$s hanya disetujui %2$s. Kurangi jumlahnya.', 'pikat-inventaris' ), $isi->nama_jenis, Teks\jumlah( (int) $isi->jumlah_disetujui, $isi->satuan ) ) );
+			Gagal::lempar( sprintf( __( '%1$s hanya disetujui %2$s. Kurangi jumlahnya.', 'pikat-inventaris' ), $isi->nama_jenis, Teks\jumlah( (int) $isi->jumlah_disetujui, $isi->satuan ) ) );
 		}
 		foreach ( $per_stok as $stok_id => $banyak ) {
 			if ( (int) ( Stok\ambil( $stok_id )->jenis_id ?? 0 ) !== (int) $isi->jenis_id ) {
-				throw new Gagal( Stok\pesan_tidak_ada() );
+				Gagal::lempar( Stok\pesan_tidak_ada() );
 			}
 			$keluar[ $stok_id ] = array( $isi, $banyak );
 		}
@@ -421,7 +422,7 @@ function serahkan_stok( object $pengajuan, array $diambil ): void {
 		try {
 			Stok\ubah_saldo( $stok_id, 'keluar', -$banyak, $pengajuan->keperluan, array( 'peminjam_id' => $pengajuan->peminjam_id, 'pengajuan_isi_id' => $isi->id ) );
 		} catch ( Gagal $e ) {
-			throw new Gagal( $isi->nama_jenis . ': ' . $e->getMessage(), $e->getCode() );
+			Gagal::lempar( $isi->nama_jenis . ': ' . $e->getMessage(), $e->getCode() );
 		}
 	}
 	foreach ( $diambil as $isi_id => $per_stok ) {
@@ -452,7 +453,7 @@ function lepas( int $id, string $alasan ): void {
 			Pinjaman\urus_terkunci( $awal, 'disiapkan', static fn( object $pinjaman ) => Pinjaman\tulis_batal( $pinjaman, $alasan ) );
 			$habis = array_filter( kunci_isi( $id ), __NAMESPACE__ . '\\belum_diambil' );
 			if ( ! $awal && ! $habis ) {
-				throw new Gagal( __( 'Tidak ada unit atau barang yang masih disiapkan di pengajuan ini.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Tidak ada unit atau barang yang masih disiapkan di pengajuan ini.', 'pikat-inventaris' ) );
 			}
 			foreach ( $habis as $isi ) {
 				Database\perbarui( 'pengajuan_isi', array( 'ditutup_pada' => Waktu\sekarang(), 'alasan_ditutup' => $alasan ), array( 'id' => $isi->id ) );
@@ -482,12 +483,14 @@ function habis_pakai_siap( int $peminjam_id ): array {
 /** Beserta isi dan nama peminjamnya. */
 function ambil( int $id ): ?object {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 	return dengan_isi( $wpdb->get_results( $wpdb->prepare( PILIH . 'WHERE a.id = %d', Database\tabel( 'pengajuan' ), Database\tabel( 'peminjam' ), $id ) ) )[0] ?? null;
 }
 
 /** Semua yang menunggu keputusan, terlama lebih dulu. */
 function menunggu(): array {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- PILIH teks tetap dari berkas ini, dan placeholdernya ada di sana.
 	return dengan_isi( $wpdb->get_results( $wpdb->prepare( PILIH . "WHERE a.status = 'menunggu' ORDER BY a.dibuat_pada, a.id", Database\tabel( 'pengajuan' ), Database\tabel( 'peminjam' ) ) ) );
 }
 
@@ -496,7 +499,9 @@ function menunggu_diambil(): array {
 	global $wpdb;
 	return dengan_isi(
 		$wpdb->get_results(
+			// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- dua placeholder lagi ada di PILIH.
 			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 				PILIH . "WHERE a.status = 'disetujui' AND EXISTS (
 					SELECT 1 FROM %i i WHERE i.pengajuan_id = a.id AND i.satuan IS NOT NULL AND i.ditutup_pada IS NULL AND i.jumlah_disetujui > 0
 				) ORDER BY a.diputus_pada, a.id",
@@ -579,7 +584,7 @@ function dengan_isi( array $daftar ): array {
 	$id    = array_map( 'intval', array_column( $daftar, 'id' ) );
 	$tanda = implode( ', ', array_fill( 0, count( $id ), '%d' ) );
 	$isi   = array();
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $tanda hanya berisi %d.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $tanda hanya berisi %d, sebanyak $id.
 	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE pengajuan_id IN ( {$tanda} ) ORDER BY id", Database\tabel( 'pengajuan_isi' ), ...$id ) ) as $baris ) {
 		$isi[ (int) $baris->pengajuan_id ][] = $baris;
 	}

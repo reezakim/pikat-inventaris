@@ -100,6 +100,7 @@ function buang_halaman(): void {
 function hapus_tabel(): void {
 	global $wpdb;
 	foreach ( array_keys( Database\struktur() ) as $nama ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- tabel milik PIKAT sendiri, dan admin memilih menghapusnya (U-5).
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', Database\tabel( $nama ) ) );
 	}
 }

@@ -24,9 +24,9 @@ function daftar_aksi_pantau(): array {
 	);
 }
 
-foreach ( daftar_aksi_pantau() as $nama_aksi => $penangan ) {
-	add_action( 'admin_post_' . $nama_aksi, $penangan );
-	add_action( 'admin_post_nopriv_' . $nama_aksi, 'Pikat\\Admin\\minta_masuk' );
+foreach ( daftar_aksi_pantau() as $pikat_aksi => $pikat_penangan ) {
+	add_action( 'admin_post_' . $pikat_aksi, $pikat_penangan );
+	add_action( 'admin_post_nopriv_' . $pikat_aksi, 'Pikat\\Admin\\minta_masuk' );
 }
 
 function tangani_catat_kasus(): void {

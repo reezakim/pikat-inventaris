@@ -72,7 +72,7 @@ function sebab_sanksi( object $sanksi ): array {
 function pastikan_bebas( object $orang ): void {
 	$sebab = sebab( $orang );
 	if ( $sebab ) {
-		throw new Gagal( __( 'Kamu belum bisa mengajukan.', 'pikat-inventaris' ) . ' ' . implode( ' ', array_column( $sebab, 'teks' ) ) );
+		Gagal::lempar( __( 'Kamu belum bisa mengajukan.', 'pikat-inventaris' ) . ' ' . implode( ' ', array_column( $sebab, 'teks' ) ) );
 	}
 }
 
@@ -84,7 +84,7 @@ function lepas_hilang( int $pinjaman_id, string $alasan ): void {
 		'hilang',
 		static function ( object $pinjaman ) use ( $alasan ): void {
 			if ( null !== $pinjaman->dilepas_pada ) {
-				throw new Gagal( __( 'Penahanan untuk unit ini sudah dilepas.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Penahanan untuk unit ini sudah dilepas.', 'pikat-inventaris' ) );
 			}
 			Database\perbarui(
 				'pinjaman',
@@ -131,7 +131,7 @@ function cabut_sanksi( int $id, string $alasan ): void {
 		static function () use ( $id, $alasan ): void {
 			$sanksi = Database\kunci_baris( 'sanksi', $id, __( 'Sanksi tidak ditemukan.', 'pikat-inventaris' ) );
 			if ( null !== $sanksi->dicabut_pada ) {
-				throw new Gagal( __( 'Sanksi ini sudah dicabut.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Sanksi ini sudah dicabut.', 'pikat-inventaris' ) );
 			}
 			Database\perbarui(
 				'sanksi',

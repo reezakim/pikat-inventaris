@@ -143,6 +143,7 @@ function keadaan( string $bagian ): string {
 function kirim_kepala(): void {
 	// Halamannya berbeda untuk setiap orang, jadi tidak boleh disimpan cache mana pun.
 	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- nama ini yang dikenali plugin cache.
 		define( 'DONOTCACHEPAGE', true );
 	}
 	nocache_headers();

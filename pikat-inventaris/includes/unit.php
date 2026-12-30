@@ -38,12 +38,14 @@ function tabel_pilih(): array {
 
 function ambil( int $id ): ?object {
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 	return $wpdb->get_row( $wpdb->prepare( PILIH . 'WHERE u.id = %d', ...tabel_pilih(), ...array( $id ) ) );
 }
 
 function daftar( bool $arsip = false ): array {
 	global $wpdb;
 	return $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 		$wpdb->prepare( PILIH . 'WHERE ( u.diarsipkan_pada IS NOT NULL ) = %d ORDER BY u.nomor', ...tabel_pilih(), ...array( (int) $arsip ) )
 	);
 }
@@ -52,6 +54,7 @@ function daftar( bool $arsip = false ): array {
 function milik_jenis( int $jenis_id ): array {
 	global $wpdb;
 	return $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- PILIH teks tetap dari berkas ini, isiannya lewat placeholder.
 		$wpdb->prepare( PILIH . 'WHERE u.jenis_id = %d ORDER BY u.diarsipkan_pada IS NOT NULL, u.nomor', ...tabel_pilih(), ...array( $jenis_id ) )
 	);
 }
@@ -146,14 +149,14 @@ function tulis_banyak( array $siap ): array {
 function nomor_berurutan( string $awal, int $jumlah ): array {
 	if ( $jumlah < 1 || $jumlah > UNIT_SEKALIGUS ) {
 		/* translators: %d: jumlah unit terbanyak. */
-		throw new Gagal( sprintf( __( 'Jumlah unit diisi 1 sampai %d sekali simpan.', 'pikat-inventaris' ), UNIT_SEKALIGUS ) );
+		Gagal::lempar( sprintf( __( 'Jumlah unit diisi 1 sampai %d sekali simpan.', 'pikat-inventaris' ), UNIT_SEKALIGUS ) );
 	}
 	if ( 1 === $jumlah ) {
 		return array( $awal );
 	}
 	// Dibatasi 15 angka, karena di atas itu PHP mulai membulatkan.
 	if ( ! preg_match( '/^(.*?)([0-9]{1,15})$/u', $awal, $bagian ) || preg_match( '/[0-9]$/', $bagian[1] ) ) {
-		throw new Gagal( __( 'Untuk beberapa unit sekaligus, nomor pertamanya harus diakhiri angka, misalnya RTR-01.', 'pikat-inventaris' ) );
+		Gagal::lempar( __( 'Untuk beberapa unit sekaligus, nomor pertamanya harus diakhiri angka, misalnya RTR-01.', 'pikat-inventaris' ) );
 	}
 	$hasil = array();
 	for ( $i = 0; $i < $jumlah; $i++ ) {
@@ -167,12 +170,12 @@ function nomor_berurutan( string $awal, int $jumlah ): array {
 function pastikan_nomor_bebas( array $nomor ): void {
 	global $wpdb;
 	$tanda = implode( ', ', array_fill( 0, count( $nomor ), '%s' ) );
-	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders -- isinya hanya deretan %s.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- $tanda hanya deretan %s.
 	$ada = $wpdb->get_col( $wpdb->prepare( "SELECT nomor FROM %i WHERE nomor IN ( $tanda ) ORDER BY id", Database\tabel( 'unit' ), ...$nomor ) );
 	if ( ! $ada ) {
 		return;
 	}
-	throw new Gagal(
+	Gagal::lempar(
 		1 === count( $nomor )
 			? pesan_nomor_ganda( $nomor[0] )
 			/* translators: %s: daftar nomor unit. */
@@ -194,10 +197,10 @@ function ubah( int $id, array $isian, ?string $sidik = null ): void {
 			$data['nama'] = Jenis\kunci_untuk_unit( $data['jenis_id'] )->nama;
 			$unit         = kunci( $id );
 			if ( null !== $unit->diarsipkan_pada ) {
-				throw new Gagal( __( 'Unit yang diarsipkan tidak bisa diubah.', 'pikat-inventaris' ) );
+				Gagal::lempar( __( 'Unit yang diarsipkan tidak bisa diubah.', 'pikat-inventaris' ) );
 			}
 			if ( null !== $sidik && sidik_kelengkapan( $id ) !== $sidik ) {
-				throw new Gagal(
+				Gagal::lempar(
 					__( 'Kelengkapan unit ini baru saja berubah. Isian dimuat ulang, periksa lagi sebelum menyimpan.', 'pikat-inventaris' ),
 					Gagal::MUAT_ULANG
 				);
@@ -220,7 +223,7 @@ function arsipkan( int $id ): void {
 		static function ( object $unit ) use ( $id ): void {
 			if ( 'rusak' === $unit->kondisi ) {
 				/* translators: %s: nomor unit. */
-				throw new Gagal( sprintf( __( '%s punya laporan kerusakan yang masih terbuka. Tutup laporannya dengan Tidak diperbaiki, dan unitnya ikut diarsipkan.', 'pikat-inventaris' ), $unit->nomor ) );
+				Gagal::lempar( sprintf( __( '%s punya laporan kerusakan yang masih terbuka. Tutup laporannya dengan Tidak diperbaiki, dan unitnya ikut diarsipkan.', 'pikat-inventaris' ), $unit->nomor ) );
 			}
 			tulis_arsip( $id );
 		}
@@ -240,7 +243,7 @@ function sudah_pulang( int $id ): void {
 		static function ( object $unit ) use ( $id ): void {
 			if ( (int) $unit->tempat_sekarang_id === (int) $unit->tempat_asal_id ) {
 				/* translators: %s: nomor unit. */
-				throw new Gagal( sprintf( __( '%s sudah di tempat asalnya.', 'pikat-inventaris' ), $unit->nomor ) );
+				Gagal::lempar( sprintf( __( '%s sudah di tempat asalnya.', 'pikat-inventaris' ), $unit->nomor ) );
 			}
 			Database\perbarui( 'unit', array( 'tempat_sekarang_id' => $unit->tempat_asal_id ), array( 'id' => $id ) );
 			Database\catat( 'sudah_pulang', 'unit', $id, array( 'dari_tempat_id' => (int) $unit->tempat_sekarang_id ) );
@@ -256,11 +259,11 @@ function urus_tanpa_pinjaman( int $id, callable $kerja ): mixed {
 			$unit = ambil( $id );
 			if ( null !== $unit->diarsipkan_pada ) {
 				/* translators: %s: nomor unit. */
-				throw new Gagal( sprintf( __( '%s sudah diarsipkan.', 'pikat-inventaris' ), $unit->nomor ) );
+				Gagal::lempar( sprintf( __( '%s sudah diarsipkan.', 'pikat-inventaris' ), $unit->nomor ) );
 			}
 			if ( null !== $unit->pinjaman_id ) {
 				/* translators: %s: nomor unit. */
-				throw new Gagal( sprintf( __( '%s masih punya pinjaman berjalan. Selesaikan dulu pinjamannya.', 'pikat-inventaris' ), $unit->nomor ) );
+				Gagal::lempar( sprintf( __( '%s masih punya pinjaman berjalan. Selesaikan dulu pinjamannya.', 'pikat-inventaris' ), $unit->nomor ) );
 			}
 			return $kerja( $unit );
 		}
@@ -297,10 +300,10 @@ function periksa_kelengkapan( array $baris ): array {
 		$jumlah = (int) $barang['jumlah'];
 		if ( $jumlah < 1 || $jumlah > JUMLAH_MAKSIMAL ) {
 			/* translators: 1: nama kelengkapan, 2: jumlah terbanyak. */
-			throw new Gagal( sprintf( __( 'Jumlah %1$s minimal 1 dan paling banyak %2$d.', 'pikat-inventaris' ), $nama, JUMLAH_MAKSIMAL ) );
+			Gagal::lempar( sprintf( __( 'Jumlah %1$s minimal 1 dan paling banyak %2$d.', 'pikat-inventaris' ), $nama, JUMLAH_MAKSIMAL ) );
 		}
 		if ( isset( $sudah[ strtolower( $nama ) ] ) ) {
-			throw new Gagal( pesan_kelengkapan_ganda( $nama ) );
+			Gagal::lempar( pesan_kelengkapan_ganda( $nama ) );
 		}
 		$sudah[ strtolower( $nama ) ] = true;
 		$hasil[ $nama ]               = $jumlah;
