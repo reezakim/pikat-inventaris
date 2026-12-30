@@ -17,7 +17,7 @@ require_once __DIR__ . '/pantau.php';
 require_once __DIR__ . '/daftar.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
-const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori' );
+const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status' );
 
 /** @return array<string, array{judul: string, izin: ?string, isi: callable, angka?: callable}> Izin null berarti terbuka tanpa login. */
 function daftar_bagian(): array {
@@ -125,7 +125,7 @@ function kirim_kepala(): void {
 
 function daftarkan_aset(): void {
 	wp_register_style( 'pikat', plugins_url( 'assets/gaya.css', PIKAT_FILE ), array(), PIKAT_VERSI );
-	foreach ( array( 'serahkan', 'foto', 'barang' ) as $skrip ) {
+	foreach ( array( 'serahkan', 'foto', 'barang', 'daftar' ) as $skrip ) {
 		wp_register_script( 'pikat-' . $skrip, plugins_url( "assets/$skrip.js", PIKAT_FILE ), array(), PIKAT_VERSI, true );
 	}
 	wp_register_script( 'pikat-angka', plugins_url( 'assets/angka.js', PIKAT_FILE ), array( 'heartbeat' ), PIKAT_VERSI, true );
@@ -143,6 +143,9 @@ function skrip_sekarang(): array {
 		'tambah'       => array( 'pikat-barang' ),
 		'ubah'         => array( 'pikat-barang' ),
 	)[ Admin\kata_alamat( 'tampil' ) ] ?? array();
+	if ( 'peminjam' === bagian_sekarang() && 'menunggu' === Admin\kata_alamat( 'saring' ) ) {
+		$halaman[] = 'pikat-daftar';
+	}
 	return current_user_can( 'pikat_kelola' ) ? array( ...$halaman, 'pikat-angka' ) : $halaman;
 }
 

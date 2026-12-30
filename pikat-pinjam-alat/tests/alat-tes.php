@@ -18,6 +18,7 @@ final class Hasil {
 	public static array $gagal     = array();
 	public static string $terakhir = 'belum ada';
 	public static bool $selesai    = false;
+	public static bool $lewati     = false;
 }
 
 /** Dilempar pengganti wp_die(), supaya penolakan bisa diperiksa. */
@@ -112,13 +113,26 @@ function hapus_tabel_tes(): void {
 	}
 }
 
+/**
+ * Nomor berikutnya masih 1 berarti tabelnya belum disentuh sejak dikosongkan, termasuk oleh
+ * INSERT yang dibatalkan. Tabel seperti itu dilewati, karena TRUNCATE yang paling lama di sini.
+ */
+function kosongkan_tabel(): void {
+	global $wpdb;
+	foreach ( $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( 'tes_pikat_' ) . '%' ) ) as $tabel ) {
+		if ( '1' !== (string) $tabel->Auto_increment ) {
+			$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $tabel->Name ) );
+		}
+	}
+}
+
 /** Setiap tes mulai dari tabel kosong, supaya urutannya tidak berpengaruh. */
 function tes( string $nama, callable $isi ): void {
 	global $wpdb;
-	$pola = $wpdb->esc_like( 'tes_pikat_' ) . '%';
-	foreach ( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $pola ) ) as $tabel ) {
-		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $tabel ) );
+	if ( Hasil::$lewati ) {
+		return;
 	}
+	kosongkan_tabel();
 	Hasil::$terakhir = $nama;
 	Opsi::$isi       = opsi_bawaan();
 	Surat::$semua    = array();

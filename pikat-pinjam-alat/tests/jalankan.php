@@ -3,6 +3,9 @@
  * Menjalankan semua tes:
  * wp eval-file wp-content/plugins/pikat-pinjam-alat/tests/jalankan.php
  *
+ * Tambahkan potongan nama berkas untuk menjalankan sebagian, misalnya "e1 p2". Berkas lain
+ * tetap dimuat tanpa dijalankan, karena alat bantunya dipakai bersama.
+ *
  * Tes memakai tabel berawalan tes_pikat_, jadi data asli tidak tersentuh.
  */
 
@@ -30,6 +33,7 @@ register_shutdown_function( __NAMESPACE__ . '\\saat_berhenti', $prefix_asli );
 
 siapkan();
 foreach ( glob( __DIR__ . '/tes-*.php' ) as $berkas ) {
+	Hasil::$lewati = isset( $args ) && $args && ! array_filter( $args, static fn( $potongan ) => str_contains( basename( $berkas ), $potongan ) );
 	require $berkas;
 }
 bereskan( $prefix_asli );

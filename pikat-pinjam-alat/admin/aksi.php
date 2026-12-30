@@ -925,12 +925,13 @@ function tangani_tolak_daftar(): void {
 
 function tangani_hapus_daftar(): void {
 	pastikan_boleh( 'pikat_hapus_daftar' );
-	$pilih = daftar_id( kiriman_daftar( 'pilih' ) );
+	$pilih   = daftar_id( kiriman_daftar( 'pilih' ) );
+	$dilihat = 'ditolak' === kiriman_teks( 'status' ) ? 'ditolak' : 'menunggu';
 
 	selesaikan(
 		'pikat_hapus_daftar',
-		static function () use ( $pilih ): string|array {
-			$hasil = Pendaftaran\hapus_banyak( $pilih );
+		static function () use ( $pilih, $dilihat ): string|array {
+			$hasil = Pendaftaran\hapus_banyak( $pilih, $dilihat );
 			/* translators: %d: jumlah pendaftaran. */
 			$pesan = sprintf( __( '%d pendaftaran dihapus beserta akunnya.', 'pikat-pinjam-alat' ), $hasil['dihapus'] );
 			if ( ! $hasil['gagal'] ) {

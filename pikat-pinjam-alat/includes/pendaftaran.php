@@ -104,6 +104,12 @@ function menunggu( int $id = 0 ): array {
 	);
 }
 
+/** Orangnya belum mengirim perbaikan. Tanpa daftar ini, akunnya menggantung tanpa ada yang tahu. */
+function ditolak(): array {
+	global $wpdb;
+	return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'ditolak' ORDER BY diputus_pada DESC, id DESC", Database\tabel( 'pendaftaran' ) ) );
+}
+
 /** Null kalau sudah diurus. */
 function rincian( int $id ): ?object {
 	return $id ? menunggu( $id )[0] ?? null : null;
@@ -254,13 +260,25 @@ function pesan_sudah_diurus(): string {
 	return __( 'Pendaftaran ini sudah diurus. Lihat keadaan terbarunya di bawah.', 'pikat-pinjam-alat' );
 }
 
-/** Dipanggil di dalam transaksi, dan selalu sebelum mengunci peminjam. */
-function kunci_menunggu( int $id ): object {
+function pesan_baru_diperbaiki(): string {
+	return __( 'Pendaftaran ini baru saja diperbaiki. Lihat datanya dulu.', 'pikat-pinjam-alat' );
+}
+
+/**
+ * Dipanggil di dalam transaksi, dan selalu sebelum mengunci peminjam.
+ *
+ * @param string $dilihat Status yang tampil di layar petugas saat menekan tombolnya.
+ */
+function kunci_pendaftaran( int $id, string $dilihat ): object {
 	$baris = Database\kunci_baris( 'pendaftaran', $id, pesan_sudah_diurus() );
-	if ( 'menunggu' !== $baris->status ) {
-		throw new Gagal( pesan_sudah_diurus() );
+	if ( $dilihat !== $baris->status ) {
+		throw new Gagal( 'ditolak' === $dilihat ? pesan_baru_diperbaiki() : pesan_sudah_diurus() );
 	}
 	return $baris;
+}
+
+function kunci_menunggu( int $id ): object {
+	return kunci_pendaftaran( $id, 'menunggu' );
 }
 
 /**
@@ -414,13 +432,18 @@ function tolak( int $id, string $alasan ): void {
 	Email\pendaftaran_ditolak( $baris );
 }
 
-/** Untuk pendaftaran palsu. Akunnya ikut dihapus, jadi nama penggunanya bisa dipakai lagi. */
-function hapus( int $id ): void {
+/**
+ * Untuk pendaftaran palsu. Akunnya ikut dihapus, jadi nama penggunanya bisa dipakai lagi.
+ *
+ * @param string $dilihat Lihat kunci_pendaftaran(). Tanpa ini, orang yang baru saja
+ *                        memperbaiki datanya bisa terhapus tanpa sempat dilihat.
+ */
+function hapus( int $id, string $dilihat = 'menunggu' ): void {
 	// Di luar dashboard, WordPress tidak memuat wp_delete_user().
 	require_once ABSPATH . 'wp-admin/includes/user.php';
 	Database\transaksi(
-		static function () use ( $id ): void {
-			$baris = kunci_menunggu( $id );
+		static function () use ( $id, $dilihat ): void {
+			$baris = kunci_pendaftaran( $id, $dilihat );
 			$user  = akun_pendaftar( $baris );
 			Database\hapus( 'pendaftaran', array( 'id' => $id ) );
 			Database\catat( 'hapus_daftar', 'pendaftaran', $id, array( 'user_id' => (int) $baris->user_id ) );
@@ -436,11 +459,11 @@ function hapus( int $id ): void {
  * @param int[] $semua ID pendaftaran.
  * @return array{dihapus: int, gagal: string[]} gagal berisi pesan untuk setiap yang tidak terhapus.
  */
-function hapus_banyak( array $semua ): array {
+function hapus_banyak( array $semua, string $dilihat = 'menunggu' ): array {
 	$hasil = array( 'dihapus' => 0, 'gagal' => array() );
 	foreach ( periksa_pilihan( $semua ) as $id ) {
 		try {
-			hapus( $id );
+			hapus( $id, $dilihat );
 			++$hasil['dihapus'];
 		} catch ( Gagal $e ) {
 			$hasil['gagal'][] = $e->getMessage();

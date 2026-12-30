@@ -1,6 +1,8 @@
 services:
   db:
     image: mariadb:11.4
+    # Menyala lagi sendiri setelah mesinnya dinyalakan ulang.
+    restart: unless-stopped
     environment:
       MARIADB_DATABASE: wordpress
       MARIADB_USER: wordpress
@@ -15,6 +17,7 @@ services:
 
   wordpress:
     image: wordpress:php8.3-apache
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -35,6 +38,7 @@ services:
   # Penampung email palsu. Tidak ada email yang keluar dari mesin ini, semuanya dibaca di http://127.0.0.1:8025
   mailpit:
     image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
     ports:
       - "127.0.0.1:8025:8025"
 

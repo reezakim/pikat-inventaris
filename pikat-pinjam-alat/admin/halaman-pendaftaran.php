@@ -34,8 +34,32 @@ function tampilkan_daftar_menunggu( string $pesan = '' ): void {
 		} else {
 			tampilkan_form_pilih_daftar( $semua );
 		}
+		tampilkan_yang_ditolak( Pendaftaran\ditolak() );
 		?>
 	</div>
+	<?php
+}
+
+/** Yang ditolak tidak menunggu petugas, jadi tidak ikut angka di menu dan tidak bisa dicentang bersama. */
+function tampilkan_yang_ditolak( array $semua ): void {
+	if ( ! $semua ) {
+		return;
+	}
+	?>
+	<h2><?php /* translators: %d: jumlah pendaftaran. */ echo esc_html( sprintf( __( 'Ditolak, belum diperbaiki (%d)', 'pikat-pinjam-alat' ), count( $semua ) ) ); ?></h2>
+	<p class="pikat-redup"><?php esc_html_e( 'Orangnya masih bisa memperbaiki datanya dan mengirim lagi. Hapus kalau pendaftarannya memang palsu.', 'pikat-pinjam-alat' ); ?></p>
+	<ul class="pikat-daftar">
+		<?php foreach ( $semua as $baris ) : ?>
+		<li class="pikat-baris pikat-polos">
+			<div>
+				<p><strong><?php echo esc_html( $baris->nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( $baris->kelompok ); ?></span></p>
+				<p class="pikat-redup"><?php echo esc_html( $baris->identitas ); ?></p>
+				<p><?php /* translators: 1: waktu, 2: alasan. */ echo esc_html( sprintf( __( 'Ditolak %1$s: %2$s', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $baris->diputus_pada ), $baris->alasan ) ); ?></p>
+			</div>
+			<?php tombol( alamat( 'peminjam', array( 'tampil' => 'hapus-daftar', 'pilih' => array( $baris->id ), 'status' => 'ditolak' ) ), __( 'Hapus', 'pikat-pinjam-alat' ) ); ?>
+		</li>
+		<?php endforeach; ?>
+	</ul>
 	<?php
 }
 
@@ -65,6 +89,7 @@ function tampilkan_form_pilih_daftar( array $semua ): void {
 			<button type="submit" class="pikat-tombol pikat-bahaya" name="kerja" value="hapus"><?php esc_html_e( 'Hapus yang dicentang', 'pikat-pinjam-alat' ); ?></button>
 			<span class="pikat-redup"><?php /* translators: %d: jumlah paling banyak. */ echo esc_html( sprintf( __( 'Paling banyak %d sekaligus.', 'pikat-pinjam-alat' ), Pendaftaran\MAKS_SEKALIGUS ) ); ?></span>
 		</div>
+		<label class="pikat-centang" id="pikat-centang-semua" data-paling="<?php echo (int) Pendaftaran\MAKS_SEKALIGUS; ?>" hidden><input type="checkbox"> <?php esc_html_e( 'Centang semua yang tidak perlu diperiksa', 'pikat-pinjam-alat' ); ?></label>
 		<ul class="pikat-daftar">
 			<?php
 			foreach ( $semua as $baris ) :
@@ -72,7 +97,7 @@ function tampilkan_form_pilih_daftar( array $semua ): void {
 				?>
 			<li class="pikat-baris pikat-polos">
 				<div>
-					<label class="pikat-centang"><input type="checkbox" name="pilih[]" value="<?php echo (int) $baris->id; ?>"> <span><strong><?php echo esc_html( $baris->nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( $baris->kelompok ); ?></span></span></label>
+					<label class="pikat-centang"><input type="checkbox" name="pilih[]" value="<?php echo (int) $baris->id; ?>"<?php echo '' !== $masalah ? ' data-periksa="1"' : ''; ?>> <span><strong><?php echo esc_html( $baris->nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( $baris->kelompok ); ?></span></span></label>
 					<p class="pikat-redup"><?php echo esc_html( $baris->identitas . ', +' . $baris->whatsapp ); ?></p>
 					<p class="pikat-redup"><?php /* translators: %s: waktu mendaftar. */ echo esc_html( sprintf( __( 'Mendaftar %s', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $baris->dibuat_pada ) ) ); ?></p>
 					<?php if ( '' !== $masalah ) : ?>
@@ -204,16 +229,19 @@ function tampilkan_form_terima_daftar( object $baris, array $calon ): void {
 /** @param int[] $pilih ID pendaftaran. Yang sudah diurus petugas lain tidak ikut tampil. */
 function tampilkan_hapus_pendaftaran( array $pilih ): void {
 	$pilih = array_slice( $pilih, 0, Pendaftaran\MAKS_SEKALIGUS );
-	$semua = array_filter( Pendaftaran\menunggu(), static fn( $b ) => in_array( (int) $b->id, $pilih, true ) );
+	// Dibawa dari tombol yang ditekan, supaya yang berubah di antara dua halaman ini ketahuan.
+	$ditolak = 'ditolak' === kata_alamat( 'status' );
+	$semua   = array_filter( $ditolak ? Pendaftaran\ditolak() : Pendaftaran\menunggu(), static fn( $b ) => in_array( (int) $b->id, $pilih, true ) );
 	if ( ! $semua ) {
-		tampilkan_daftar_menunggu( Pendaftaran\pesan_sudah_diurus() );
+		$diperbaiki = $ditolak && $pilih && Pendaftaran\rincian( $pilih[0] );
+		tampilkan_daftar_menunggu( $diperbaiki ? Pendaftaran\pesan_baru_diperbaiki() : Pendaftaran\pesan_sudah_diurus() );
 		return;
 	}
 	?>
 	<div class="pikat-halaman">
 		<h1><?php /* translators: %d: jumlah pendaftaran. */ echo esc_html( sprintf( __( 'Hapus %d pendaftaran?', 'pikat-pinjam-alat' ), count( $semua ) ) ); ?></h1>
 		<p><?php esc_html_e( 'Akunnya ikut terhapus dan tidak bisa dikembalikan. Kalau hanya datanya yang salah, tolak saja supaya orangnya bisa memperbaiki.', 'pikat-pinjam-alat' ); ?></p>
-		<?php buka_form( 'pikat_hapus_daftar' ); ?>
+		<?php buka_form( 'pikat_hapus_daftar', array( 'status' => $ditolak ? 'ditolak' : 'menunggu' ) ); ?>
 			<ul class="pikat-poin">
 				<?php foreach ( $semua as $baris ) : ?>
 				<li><?php echo esc_html( Peminjam\sebutan( $baris->nama, $baris->kelompok ) . ', ' . $baris->identitas ); ?><input type="hidden" name="pilih[]" value="<?php echo (int) $baris->id; ?>"></li>
