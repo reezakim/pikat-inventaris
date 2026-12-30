@@ -20,7 +20,12 @@ require_once __DIR__ . '/foto-kasus.php';
 /** Isian alamat yang ikut dibawa melewati form masuk. */
 const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal' );
 
-/** @return array<string, array{judul: string, izin: ?string, isi: callable, angka?: callable}> Izin null berarti terbuka tanpa login. */
+/**
+ * Izin null berarti terbuka tanpa login. Kembaran berarti petugas sudah melihat isinya di
+ * bagiannya sendiri, jadi tidak ditawarkan dua kali di menunya.
+ *
+ * @return array<string, array{judul: string, izin: ?string, isi: callable, angka?: callable, kembaran?: bool}>
+ */
 function daftar_bagian(): array {
 	return array(
 		'meja'     => array(
@@ -52,14 +57,23 @@ function daftar_bagian(): array {
 			'isi'   => 'Pikat\\Admin\\tampilkan_halaman_tempat',
 		),
 		'pantau' => array(
-			'judul' => __( 'Pinjaman', 'pikat-pinjam-alat' ),
-			'izin'  => 'pikat_pantau',
-			'isi'   => __NAMESPACE__ . '\\halaman_pantau',
+			'judul'    => __( 'Pinjaman', 'pikat-pinjam-alat' ),
+			'izin'     => 'pikat_pantau',
+			'kembaran' => true,
+			'isi'      => __NAMESPACE__ . '\\halaman_pantau',
 		),
 		'pantau-barang' => array(
-			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
+			'judul'    => __( 'Barang', 'pikat-pinjam-alat' ),
+			'izin'     => 'pikat_pantau',
+			'kembaran' => true,
+			'isi'      => __NAMESPACE__ . '\\halaman_pantau_barang',
+		),
+		// Setelah pantau, supaya halaman pertama Penanggung jawab tetap Pinjaman.
+		'kerusakan' => array(
+			'judul' => __( 'Kerusakan', 'pikat-pinjam-alat' ),
 			'izin'  => 'pikat_pantau',
-			'isi'   => __NAMESPACE__ . '\\halaman_pantau_barang',
+			'isi'   => 'Pikat\\Admin\\halaman_kerusakan',
+			'angka' => 'Pikat\\Kasus\\jumlah_terbuka',
 		),
 		'katalog' => array(
 			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
@@ -80,12 +94,12 @@ function daftar_bagian(): array {
 	);
 }
 
-/** Yang tampil di menu orang ini. Petugas sudah melihat isi halaman pantau di Meja dan Barang, jadi tidak ditawarkan dua kali. */
+/** Yang tampil di menu orang ini. */
 function menu_orang(): array {
 	$petugas = current_user_can( 'pikat_kelola' );
 	return array_filter(
 		daftar_bagian(),
-		static fn( $b ) => null !== $b['izin'] && current_user_can( $b['izin'] ) && ! ( $petugas && 'pikat_pantau' === $b['izin'] )
+		static fn( $b ) => null !== $b['izin'] && current_user_can( $b['izin'] ) && ! ( $petugas && ! empty( $b['kembaran'] ) )
 	);
 }
 
@@ -132,7 +146,7 @@ function kirim_kepala(): void {
 
 function daftarkan_aset(): void {
 	wp_register_style( 'pikat', plugins_url( 'assets/gaya.css', PIKAT_FILE ), array(), PIKAT_VERSI );
-	foreach ( array( 'serahkan', 'foto', 'barang', 'daftar' ) as $skrip ) {
+	foreach ( array( 'serahkan', 'foto', 'barang', 'daftar', 'kerusakan' ) as $skrip ) {
 		wp_register_script( 'pikat-' . $skrip, plugins_url( "assets/$skrip.js", PIKAT_FILE ), array(), PIKAT_VERSI, true );
 	}
 	wp_register_script( 'pikat-angka', plugins_url( 'assets/angka.js', PIKAT_FILE ), array( 'heartbeat' ), PIKAT_VERSI, true );
@@ -145,7 +159,8 @@ function skrip_sekarang(): array {
 	}
 	$halaman = array(
 		'serahkan'     => array( 'pikat-serahkan' ),
-		'periksa'      => array( 'pikat-foto' ),
+		'periksa'      => array( 'pikat-foto', 'pikat-kerusakan' ),
+		'lapor'        => array( 'pikat-foto' ),
 		'tambah-jenis' => array( 'pikat-foto', 'pikat-barang' ),
 		'ubah-jenis'   => array( 'pikat-foto', 'pikat-barang' ),
 		'tambah'       => array( 'pikat-barang' ),
@@ -153,6 +168,9 @@ function skrip_sekarang(): array {
 	)[ Admin\kata_alamat( 'tampil' ) ] ?? array();
 	if ( 'peminjam' === bagian_sekarang() && 'menunggu' === Admin\kata_alamat( 'saring' ) ) {
 		$halaman[] = 'pikat-daftar';
+	}
+	if ( 'kerusakan' === bagian_sekarang() && 'lihat' === Admin\kata_alamat( 'tampil' ) ) {
+		$halaman[] = 'pikat-foto';
 	}
 	return current_user_can( 'pikat_kelola' ) ? array( ...$halaman, 'pikat-angka' ) : $halaman;
 }

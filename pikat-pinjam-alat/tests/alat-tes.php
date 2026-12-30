@@ -188,6 +188,11 @@ function kode_penolakan( callable $penangan ): int {
 	return 0;
 }
 
+/** Tiga daftar yang masing-masing dijaga hak akses berbeda. */
+function semua_aksi(): array {
+	return \Pikat\Admin\daftar_aksi() + \Pikat\Publik\daftar_aksi() + \Pikat\Publik\daftar_aksi_pantau();
+}
+
 /**
  * Kode penolakan satu aksi untuk satu role. Nonce-nya dibuat atas nama role itu sendiri,
  * jadi yang menolak pasti pengecekan hak akses, bukan nonce milik akun lain.
@@ -196,7 +201,7 @@ function kode_untuk( string $role, string $aksi ): int {
 	return sebagai( $role, static function () use ( $aksi ): int {
 		$_REQUEST['_wpnonce'] = wp_create_nonce( $aksi );
 		try {
-			return kode_penolakan( ( \Pikat\Admin\daftar_aksi() + \Pikat\Publik\daftar_aksi() )[ $aksi ] );
+			return kode_penolakan( semua_aksi()[ $aksi ] );
 		} finally {
 			unset( $_REQUEST['_wpnonce'] );
 		}
@@ -314,7 +319,7 @@ function kirim_form( string $aksi, array $kiriman ): array {
 	$_POST                = wp_slash( $kiriman );
 	$_REQUEST['_wpnonce'] = wp_create_nonce( $aksi );
 	try {
-		( \Pikat\Admin\daftar_aksi() + \Pikat\Publik\daftar_aksi() )[ $aksi ]();
+		semua_aksi()[ $aksi ]();
 	} catch ( Dialihkan $e ) {
 		$titipan['tujuan'] = $e->getMessage();
 	} finally {

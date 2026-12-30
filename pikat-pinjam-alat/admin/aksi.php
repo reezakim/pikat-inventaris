@@ -13,6 +13,7 @@ use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Halaman;
 use Pikat\Jenis;
+use Pikat\Kasus;
 use Pikat\Kategori;
 use Pikat\Penahanan;
 use Pikat\Peminjam;
@@ -81,6 +82,10 @@ function daftar_aksi(): array {
 		'pikat_terima_susulan'     => __NAMESPACE__ . '\\tangani_terima_susulan',
 		'pikat_tutup'              => __NAMESPACE__ . '\\tangani_tutup',
 		'pikat_periksa'            => __NAMESPACE__ . '\\tangani_periksa',
+		'pikat_lapor_rusak'        => __NAMESPACE__ . '\\tangani_lapor_rusak',
+		'pikat_tutup_kasus'        => __NAMESPACE__ . '\\tangani_tutup_kasus',
+		'pikat_tambah_foto_kasus'  => __NAMESPACE__ . '\\tangani_tambah_foto_kasus',
+		'pikat_hapus_foto_kasus'   => __NAMESPACE__ . '\\tangani_hapus_foto_kasus',
 		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
 		'pikat_simpan_pengaturan'  => __NAMESPACE__ . '\\tangani_simpan_pengaturan',
 		'pikat_email_percobaan'    => __NAMESPACE__ . '\\tangani_email_percobaan',
@@ -1325,24 +1330,107 @@ function tangani_periksa(): void {
 	pastikan_boleh_berfoto( 'pikat_periksa', alamat( 'meja' ) );
 	$id    = kiriman_angka( 'id' );
 	$isian = array( 'hasil' => sanitize_key( kiriman_teks( 'hasil' ) ) ) + kiriman_kerusakan();
+	$kasus = 0;
 
 	selesaikan(
 		'pikat_periksa',
-		static function () use ( $id, $isian ): string {
-			Penerimaan\periksa( $id, $isian['hasil'], $isian, 'rusak' === $isian['hasil'] ? kiriman_satu_foto() : null );
+		static function () use ( $id, $isian, &$kasus ): string {
+			$kasus = Penerimaan\periksa( $id, $isian['hasil'], $isian, 'rusak' === $isian['hasil'] ? kiriman_satu_foto() : null );
 			$unit = Unit\ambil( (int) Pinjaman\ambil( $id )->unit_id );
 			return match ( Status\hitung( $unit ) ) {
 				/* translators: %s: nomor unit. */
-				'rusak'        => sprintf( __( 'Pinjaman selesai. %s ditandai rusak sampai diperbaiki.', 'pikat-pinjam-alat' ), $unit->nomor ),
+				'rusak'        => sprintf( __( 'Pinjaman selesai. %s ditandai rusak sampai laporannya ditutup.', 'pikat-pinjam-alat' ), $unit->nomor ),
 				/* translators: 1: nomor unit, 2: tempat sekarang, 3: tempat asal. */
 				'salah_tempat' => sprintf( __( 'Pinjaman selesai, tapi %1$s masih di %2$s. Tekan Sudah pulang setelah unitnya tiba di %3$s.', 'pikat-pinjam-alat' ), $unit->nomor, $unit->tempat_sekarang, $unit->tempat_asal ),
 				/* translators: %s: nomor unit. */
 				default        => sprintf( __( 'Pinjaman selesai. %s tersedia lagi.', 'pikat-pinjam-alat' ), $unit->nomor ),
 			};
 		},
-		alamat( 'meja' ),
+		// Yang rusak langsung ke laporannya, supaya foto dan pesan bisa ditambah.
+		static function () use ( &$kasus ): string {
+			return $kasus ? alamat_kasus( $kasus ) : alamat( 'meja' );
+		},
 		alamat( 'meja', array( 'tampil' => 'periksa', 'id' => $id ) ),
 		$isian
+	);
+}
+
+function tangani_lapor_rusak(): void {
+	pastikan_boleh_berfoto( 'pikat_lapor_rusak', alamat( 'barang' ) );
+	$unit_id = kiriman_angka( 'unit_id' );
+	$isian   = kiriman_kerusakan();
+	$kasus   = 0;
+
+	selesaikan(
+		'pikat_lapor_rusak',
+		static function () use ( $unit_id, $isian, &$kasus ): string {
+			$kasus = Kasus\buka( $unit_id, $isian, kiriman_satu_foto() );
+			/* translators: %s: nomor unit. */
+			return sprintf( __( 'Laporan disimpan. %s tidak bisa dipinjam sampai laporannya ditutup.', 'pikat-pinjam-alat' ), Unit\ambil( $unit_id )->nomor );
+		},
+		static function () use ( &$kasus ): string {
+			return alamat_kasus( $kasus );
+		},
+		alamat_kasus( $unit_id, 'lapor' ),
+		$isian
+	);
+}
+
+function tangani_tutup_kasus(): void {
+	pastikan_boleh( 'pikat_tutup_kasus' );
+	$id     = kiriman_angka( 'id' );
+	$status = sanitize_key( kiriman_teks( 'status' ) );
+	$isian  = array( 'hasil' => kiriman_paragraf( 'hasil' ) );
+
+	selesaikan(
+		'pikat_tutup_kasus',
+		static function () use ( $id, $status, $isian ): string {
+			Kasus\tutup( $id, $status, $isian['hasil'] );
+			$nomor = Kasus\ambil( $id )->nomor;
+			return 'diperbaiki' === $status
+				/* translators: %s: nomor unit. */
+				? sprintf( __( 'Laporan ditutup. %s sudah diperbaiki.', 'pikat-pinjam-alat' ), $nomor )
+				/* translators: %s: nomor unit. */
+				: sprintf( __( 'Laporan ditutup. %s tidak diperbaiki, jadi sudah diarsipkan.', 'pikat-pinjam-alat' ), $nomor );
+		},
+		alamat_kasus( $id ),
+		alamat_kasus( $id, 'tidak_diperbaiki' === $status ? 'tidak-diperbaiki' : 'diperbaiki' ),
+		$isian
+	);
+}
+
+function tangani_tambah_foto_kasus(): void {
+	pastikan_boleh_berfoto( 'pikat_tambah_foto_kasus', alamat( 'kerusakan' ) );
+	$id = kiriman_angka( 'id' );
+
+	selesaikan(
+		'pikat_tambah_foto_kasus',
+		static function () use ( $id ): string {
+			$foto = kiriman_satu_foto();
+			if ( null === $foto ) {
+				throw new Gagal( __( 'Pilih fotonya dulu.', 'pikat-pinjam-alat' ) );
+			}
+			Kasus\tambah_foto( $id, $foto );
+			return __( 'Foto disimpan.', 'pikat-pinjam-alat' );
+		},
+		alamat_kasus( $id ),
+		alamat_kasus( $id )
+	);
+}
+
+function tangani_hapus_foto_kasus(): void {
+	pastikan_boleh( 'pikat_hapus_foto_kasus' );
+	$id      = kiriman_angka( 'id' );
+	$kembali = alamat_kasus( kiriman_angka( 'kasus_id' ) );
+
+	selesaikan(
+		'pikat_hapus_foto_kasus',
+		static function () use ( $id ): string {
+			Kasus\hapus_foto( $id );
+			return __( 'Foto dihapus.', 'pikat-pinjam-alat' );
+		},
+		$kembali,
+		$kembali
 	);
 }
 

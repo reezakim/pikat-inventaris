@@ -245,7 +245,7 @@ tes( 'Pengaturan batas per jenis hanya untuk admin, bawaannya 5', function () {
 tes( 'Setiap role mendarat di bagiannya, dan bagian orang lain ditolak', function () {
 	$menu = array(
 		'pikat_petugas'          => SEMUA_BAGIAN,
-		'pikat_penanggung_jawab' => array( 'pantau', 'pantau-barang' ),
+		'pikat_penanggung_jawab' => array( 'pantau', 'pantau-barang', 'kerusakan' ),
 		'pikat_peminjam'         => array( 'katalog', 'pinjaman-saya' ),
 	);
 	foreach ( $menu as $role => $milik ) {

@@ -6,6 +6,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Jenis;
+use Pikat\Kasus;
 use Pikat\Pinjaman;
 use Pikat\Status;
 use Pikat\Tempat;
@@ -31,6 +32,7 @@ function tampilkan_unit( int $id ): void {
 		return;
 	}
 	$riwayat = Pinjaman\riwayat( $id );
+	$kasus   = Kasus\milik_unit( $id );
 	?>
 	<div class="pikat-halaman">
 		<h1><?php echo esc_html( $unit->nomor ); ?></h1>
@@ -62,12 +64,22 @@ function tampilkan_unit( int $id ): void {
 			} elseif ( (int) $unit->tempat_sekarang_id !== (int) $unit->tempat_asal_id ) {
 				form_sudah_pulang( $unit, 'barang' );
 			}
+			$rusak = 'rusak' === $unit->kondisi;
+			if ( $rusak && $kasus ) {
+				tombol( alamat_kasus( (int) $kasus[0]->id ), __( 'Buka laporan kerusakan', 'pikat-pinjam-alat' ), true );
+			}
 			tombol( alamat( 'barang', array( 'tampil' => 'ubah', 'id' => $id ) ), __( 'Ubah unit', 'pikat-pinjam-alat' ) );
-			if ( null === $unit->pinjaman_id ) {
+			if ( ! $rusak && null === $unit->pinjaman_id ) {
+				tombol( alamat_kasus( $id, 'lapor' ), __( 'Laporkan rusak', 'pikat-pinjam-alat' ) );
 				tombol( alamat( 'barang', array( 'tampil' => 'arsipkan', 'id' => $id ) ), __( 'Arsipkan', 'pikat-pinjam-alat' ) );
 			}
 			?>
 		</div>
+		<?php endif; ?>
+
+		<?php if ( $kasus ) : ?>
+		<h2><?php esc_html_e( 'Riwayat kerusakan', 'pikat-pinjam-alat' ); ?></h2>
+			<?php tampilkan_baris_kasus( $kasus ); ?>
 		<?php endif; ?>
 
 		<h2><?php esc_html_e( 'Riwayat pinjaman', 'pikat-pinjam-alat' ); ?></h2>

@@ -10,6 +10,7 @@ namespace Pikat\Publik;
 
 use Pikat\Admin;
 use Pikat\Jenis;
+use Pikat\Kasus;
 use Pikat\Pinjaman;
 use Pikat\Status;
 use Pikat\Unit;
@@ -118,7 +119,8 @@ function pantau_semua_jenis(): void {
 }
 
 function pantau_satu_jenis( object $jenis ): void {
-	$unit = array_filter( Unit\milik_jenis( (int) $jenis->id ), static fn( $u ) => null === $u->diarsipkan_pada );
+	$unit  = array_filter( Unit\milik_jenis( (int) $jenis->id ), static fn( $u ) => null === $u->diarsipkan_pada );
+	$kasus = Kasus\terbuka_untuk( (int) $jenis->id );
 	?>
 	<div class="pikat-halaman">
 		<h1><?php echo esc_html( $jenis->nama ); ?></h1>
@@ -137,7 +139,12 @@ function pantau_satu_jenis( object $jenis ): void {
 		<ul class="pikat-daftar">
 			<?php foreach ( $unit as $satu ) : ?>
 			<li class="pikat-baris pikat-polos">
-				<p><strong><?php echo esc_html( $satu->nomor ); ?></strong></p>
+				<div>
+					<p><strong><?php echo esc_html( $satu->nomor ); ?></strong></p>
+					<?php if ( isset( $kasus[ (int) $satu->id ] ) ) : ?>
+					<p><a href="<?php echo esc_url( Admin\alamat_kasus( $kasus[ (int) $satu->id ] ) ); ?>"><?php esc_html_e( 'Buka laporan kerusakan', 'pikat-pinjam-alat' ); ?></a></p>
+					<?php endif; ?>
+				</div>
 				<?php Admin\label_status( Status\hitung( $satu ) ); ?>
 			</li>
 			<?php endforeach; ?>

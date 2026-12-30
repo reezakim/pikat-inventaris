@@ -6,6 +6,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Jenis;
+use Pikat\Kasus;
 use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Penerimaan;
@@ -574,6 +575,13 @@ function tampilkan_detail_pinjaman( int $id ): void {
 			if ( $pinjaman->diperiksa_pada ) {
 				baris_rincian( __( 'Diperiksa', 'pikat-pinjam-alat' ), oleh( $pinjaman->diperiksa_pada, $pinjaman->diperiksa_oleh ) );
 				baris_rincian( __( 'Hasil periksa', 'pikat-pinjam-alat' ), 'layak' === $pinjaman->hasil_periksa ? __( 'Layak', 'pikat-pinjam-alat' ) : __( 'Rusak', 'pikat-pinjam-alat' ) );
+				$kasus = Kasus\milik_pinjaman( $id );
+				if ( $kasus ) {
+					baris_rincian(
+						__( 'Kerusakan', 'pikat-pinjam-alat' ),
+						static fn() => printf( '<a href="%s">%s</a>', esc_url( alamat_kasus( (int) $kasus->id ) ), esc_html__( 'Buka laporan kerusakan', 'pikat-pinjam-alat' ) )
+					);
+				}
 			}
 			baris_rincian( 'dibatalkan' === $pinjaman->status ? __( 'Alasan batal', 'pikat-pinjam-alat' ) : __( 'Catatan', 'pikat-pinjam-alat' ), $pinjaman->catatan );
 			?>

@@ -247,6 +247,12 @@ function milik_unit( int $unit_id ): array {
 	return baris( 'k.unit_id = %d ORDER BY k.id DESC', array( $unit_id ) );
 }
 
+/** @return array<int, int> ID unit => ID kasusnya yang masih terbuka, untuk semua unit satu jenis. */
+function terbuka_untuk( int $jenis_id ): array {
+	$baris = baris( "u.jenis_id = %d AND k.status = 'terbuka'", array( $jenis_id ) );
+	return array_map( 'intval', array_column( $baris, 'id', 'unit_id' ) );
+}
+
 /** Pinjaman hanya diperiksa sekali, jadi kasusnya paling banyak satu. */
 function milik_pinjaman( int $pinjaman_id ): ?object {
 	return baris( 'k.pinjaman_id = %d', array( $pinjaman_id ) )[0] ?? null;
@@ -373,6 +379,14 @@ function buatkan_untuk_unit_rusak(): void {
 			}
 		}
 	);
+}
+
+function nama_status( string $kode ): string {
+	return array(
+		'terbuka'          => __( 'Terbuka', 'pikat-pinjam-alat' ),
+		'diperbaiki'       => __( 'Sudah diperbaiki', 'pikat-pinjam-alat' ),
+		'tidak_diperbaiki' => __( 'Tidak diperbaiki', 'pikat-pinjam-alat' ),
+	)[ $kode ];
 }
 
 function nama_penyebab( string $kode ): string {
