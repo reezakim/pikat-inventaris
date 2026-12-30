@@ -3,7 +3,9 @@
  * Enam orang berebut pada saat yang sama: menyerahkan unit yang sama (A-10), menyetujui
  * unit yang sama (J-8), melewati batas per orang dengan pengajuan bersamaan (J-5), dan
  * meminta tambah waktu untuk pinjaman yang sama (W-1), menerima pendaftaran yang sama (P-8),
- * dan mendaftar dengan nama pengguna yang sama (P-3). Terakhir, enam pemeriksa tenggat
+ * dan mendaftar dengan nama pengguna yang sama (P-3). Untuk stok: mengeluarkan sisa terakhir
+ * (S-3), menjanjikan sisa yang sama (S-8), menyerahkan pengajuan yang sama (S-9), dan menambah
+ * stok ke tempat yang belum punya baris (S-1). Terakhir, enam pemeriksa tenggat
  * berjalan bersamaan dan setiap pinjaman hanya boleh dikirimi satu email (N-3).
  *
  * Jalankan dari folder plugin-pikat:
@@ -26,6 +28,7 @@ use Pikat\Pendaftaran;
 use Pikat\Pengajuan;
 use Pikat\Pengaturan;
 use Pikat\Pinjaman;
+use Pikat\Stok;
 use Pikat\TambahWaktu;
 use Pikat\Tempat;
 use Pikat\Unit;
@@ -49,7 +52,20 @@ const LOMBA = array(
 	'minta'    => 'masih menunggu',
 	'terima'   => 'sudah diurus',
 	'daftar'   => 'sudah dipakai akun lain',
+	'keluar'   => 'tinggal 0 meter',
+	'janji'    => 'yang tersedia 0 meter',
+	'ambil'    => 'sudah diserahkan atau dilepas',
+	'tambah'   => '',
 );
+
+/** Lomba yang semua pesertanya harus berhasil. */
+const SEMUA_BERHASIL = array( 'tambah' );
+
+/** Jenis habis pakai dibuat setelah Router, Laptop, dan Kabel, satu untuk tiap lomba dan ronde. */
+const JENIS_STOK = array( 'keluar' => 4, 'janji' => 4 + RONDE, 'ambil' => 4 + RONDE * 2, 'tambah' => 4 + RONDE * 3 );
+
+/** Isi rak di awal lomba. */
+const ISI_RAK = 20;
 
 /** Pinjaman yang sudah lewat tenggat, diperebutkan enam pemeriksa sekaligus. */
 const TERLAMBAT = 20;
@@ -103,6 +119,46 @@ function terima( int $ronde ): void {
 /** Enam orang berbeda mendaftar dengan nama pengguna yang sama. Kolomnya di WordPress tidak unik. */
 function daftar( int $ronde, int $ke ): void {
 	mendaftar( 'balapan.' . $ronde, "BARU-$ronde-$ke" );
+}
+
+function jenis_stok( string $lomba, int $ronde ): int {
+	return JENIS_STOK[ $lomba ] + $ronde - 1;
+}
+
+function stok_lomba( string $lomba, int $ronde ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE jenis_id = %d', Database\tabel( 'stok' ), jenis_stok( $lomba, $ronde ) ) );
+}
+
+/** Enam petugas mengeluarkan stok yang hanya cukup untuk satu orang (S-3). */
+function keluar( int $ronde ): void {
+	Stok\keluar( stok_lomba( 'keluar', $ronde ), ISI_RAK, 'Balapan' );
+}
+
+/** Pengajuan untuk lomba stok dibuat setelah pengajuan Laptop, yang jumlahnya RONDE * PETUGAS. */
+function pengajuan_janji( int $ronde, int $ke ): int {
+	return RONDE * PETUGAS + ( $ronde - 1 ) * PETUGAS + $ke;
+}
+
+function pengajuan_ambil( int $ronde ): int {
+	return RONDE * PETUGAS * 2 + $ronde;
+}
+
+/** Enam petugas menyetujui enam pengajuan berbeda, masing-masing meminta seluruh sisanya (S-8). */
+function janji( int $ronde, int $ke ): void {
+	$id = pengajuan_janji( $ronde, $ke );
+	Pengajuan\setujui( $id, array(), '', array( (int) Pengajuan\ambil( $id )->isi[0]->id => ISI_RAK ) );
+}
+
+/** Enam petugas menyerahkan pengajuan yang sama. Raknya cukup untuk dua kali, jadi yang menahan bukan saldonya (S-9). */
+function ambil( int $ronde ): void {
+	$id = pengajuan_ambil( $ronde );
+	Pengajuan\serahkan( $id, array(), '', array( (int) Pengajuan\ambil( $id )->isi[0]->id => array( stok_lomba( 'ambil', $ronde ) => ISI_RAK / 2 ) ) );
+}
+
+/** Enam petugas menambah stok ke jenis dan tempat yang belum punya baris (S-1). */
+function tambah( int $ronde, int $ke ): void {
+	Stok\masuk( jenis_stok( 'tambah', $ronde ), 1, $ke );
 }
 
 function mendaftar( string $username, string $identitas ): void {
@@ -249,6 +305,63 @@ function siapkan(): void {
 			)
 		);
 	}
+	siapkan_stok();
+}
+
+/** Dibuat paling akhir, supaya ID yang dipakai lomba lain tidak bergeser. */
+function siapkan_stok(): void {
+	foreach ( JENIS_STOK as $lomba => $awal ) {
+		for ( $i = 1; $i <= RONDE; $i++ ) {
+			Jenis\simpan(
+				0,
+				array(
+					'nama'           => "Kabel $lomba $i",
+					'kategori_id'    => 0,
+					'merek'          => '',
+					'spesifikasi'    => '',
+					'izin'           => 'semua',
+					'maks_per_orang' => '',
+					'kelengkapan'    => array(),
+					'cara_catat'     => 'jumlah',
+					'satuan'         => 'meter',
+				) + ( 'tambah' === $lomba ? array() : array( 'stok' => array( 'tempat_id' => 1, 'jumlah' => ISI_RAK, 'batas' => 0 ) ) )
+			);
+		}
+	}
+	$minta = static fn( int $orang, string $lomba, int $ronde, int $jumlah ): int => Pengajuan\ajukan( $orang, array( 'jumlah' => array( jenis_stok( $lomba, $ronde ) => $jumlah ), 'keperluan' => 'Balapan', 'tenggat' => '' ) );
+	for ( $i = 1; $i <= RONDE; $i++ ) {
+		for ( $ke = 1; $ke <= PETUGAS; $ke++ ) {
+			$minta( $ke, 'janji', $i, ISI_RAK );
+		}
+	}
+	for ( $i = 1; $i <= RONDE; $i++ ) {
+		$id = $minta( 1, 'ambil', $i, ISI_RAK / 2 );
+		Pengajuan\setujui( $id, array(), '', array( (int) Pengajuan\ambil( $id )->isi[0]->id => ISI_RAK / 2 ) );
+	}
+}
+
+/** @return string[] Yang tidak sesuai di tabel stok setelah semua lomba. */
+function periksa_stok(): array {
+	global $wpdb;
+	$salah   = array();
+	$harapan = array(
+		// Saldo, jumlah mutasi, lalu yang masih dijanjikan.
+		'keluar' => array( 0, 2, 0 ),
+		'janji'  => array( ISI_RAK, 1, ISI_RAK ),
+		'ambil'  => array( ISI_RAK / 2, 2, 0 ),
+		'tambah' => array( array_sum( range( 1, PETUGAS ) ), PETUGAS, 0 ),
+	);
+	foreach ( $harapan as $lomba => $harus ) {
+		for ( $ronde = 1; $ronde <= RONDE; $ronde++ ) {
+			$jenis = jenis_stok( $lomba, $ronde );
+			$baris = $wpdb->get_results( $wpdb->prepare( 'SELECT s.jumlah, COUNT( m.id ) AS mutasi, SUM( m.perubahan ) AS total FROM %i s LEFT JOIN %i m ON m.stok_id = s.id WHERE s.jenis_id = %d GROUP BY s.id', Database\tabel( 'stok' ), Database\tabel( 'mutasi_stok' ), $jenis ) );
+			$nyata = 1 === count( $baris ) ? array( (int) $baris[0]->jumlah, (int) $baris[0]->mutasi, Stok\dijanjikan( $jenis ) ) : array();
+			if ( $harus !== $nyata || $baris[0]->jumlah !== $baris[0]->total ) {
+				$salah[] = "$lomba ronde $ronde: harusnya " . wp_json_encode( $harus ) . ', ternyata ' . wp_json_encode( $baris ) . ' dijanjikan ' . Stok\dijanjikan( $jenis );
+			}
+		}
+	}
+	return $salah;
 }
 
 /** Semuanya memakai unit terakhir, karena yang diperebutkan pinjamannya. */
@@ -282,8 +395,9 @@ function pimpin(): void {
 		$milik    = array_filter( $jawaban, static fn( $j ) => str_starts_with( $j, $lomba . '|' ) );
 		$berhasil = count( array_keys( $milik, $lomba . '|BERHASIL', true ) );
 		$kalah    = count( array_filter( $milik, static fn( $j ) => str_contains( $j, $pesan ) ) );
-		\WP_CLI::log( sprintf( '%s: %d orang, %d ronde, %d berhasil, %d ditolak dengan pesan yang jelas', $lomba, PETUGAS, RONDE, $berhasil, $kalah ) );
-		if ( array( RONDE, RONDE * ( PETUGAS - 1 ) ) !== array( $berhasil, $kalah ) ) {
+		\WP_CLI::log( sprintf( '%s: %d orang, %d ronde, %d berhasil, %d ditolak dengan pesan yang jelas', $lomba, PETUGAS, RONDE, $berhasil, in_array( $lomba, SEMUA_BERHASIL, true ) ? 0 : $kalah ) );
+		$harus = in_array( $lomba, SEMUA_BERHASIL, true ) ? $berhasil === RONDE * PETUGAS : array( RONDE, RONDE * ( PETUGAS - 1 ) ) === array( $berhasil, $kalah );
+		if ( ! $harus ) {
 			$beres = false;
 			\WP_CLI::log( implode( "\n", array_unique( $milik ) ) );
 		}
@@ -293,6 +407,11 @@ function pimpin(): void {
 	if ( TERLAMBAT !== $surat ) {
 		\WP_CLI::error( 'Setiap pinjaman harusnya dikirimi tepat satu email.' );
 	}
+	$salah = periksa_stok();
+	if ( $salah ) {
+		\WP_CLI::log( implode( "\n", $salah ) );
+		$beres = false;
+	}
 	// Yang kalah tidak boleh meninggalkan apa pun.
 	$nyata   = array_map( __NAMESPACE__ . '\\jumlah', array( 'pinjaman', 'kelengkapan_pinjaman', 'peminjam', 'pengajuan', 'pengajuan_isi', 'tambah_waktu', 'pendaftaran' ) );
 	$nyata[] = jumlah_akun();
@@ -300,7 +419,7 @@ function pimpin(): void {
 	if ( ! $beres || $harapan !== $nyata ) {
 		\WP_CLI::error( 'Jumlah barisnya harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );
 	}
-	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, dan setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun.' );
+	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun, dan stok tidak pernah keluar atau dijanjikan dua kali.' );
 }
 
 $GLOBALS['wpdb']->prefix = PREFIX;
