@@ -42,23 +42,29 @@ function simpan( int $id, string $nama, string $ikon ): int {
 	if ( ! in_array( $ikon, IKON, true ) ) {
 		throw new Gagal( __( 'Pilih ikon dari daftar.', 'pikat-pinjam-alat' ) );
 	}
-	$data = compact( 'nama', 'ikon' );
-	/* translators: %s: nama kategori. */
-	$ganda = sprintf( __( 'Kategori "%s" sudah ada. Pakai nama lain.', 'pikat-pinjam-alat' ), $nama );
-
 	return Database\transaksi(
-		static function () use ( $id, $data, $ganda ): int {
+		static function () use ( $id, $nama, $ikon ): int {
 			if ( 0 === $id ) {
-				$id = Database\sisip( 'kategori', $data, $ganda );
-				Database\catat( 'tambah', 'kategori', $id );
-				return $id;
+				return tulis_baru( $nama, $ikon );
 			}
 			kunci( $id );
-			Database\perbarui( 'kategori', $data, array( 'id' => $id ), $ganda );
+			Database\perbarui( 'kategori', compact( 'nama', 'ikon' ), array( 'id' => $id ), pesan_ganda( $nama ) );
 			Database\catat( 'ubah', 'kategori', $id );
 			return $id;
 		}
 	);
+}
+
+/** Tanpa transaksi sendiri, supaya bisa tersimpan bersama barang yang diimpor. */
+function tulis_baru( string $nama, string $ikon = IKON_UMUM ): int {
+	$id = Database\sisip( 'kategori', compact( 'nama', 'ikon' ), pesan_ganda( $nama ) );
+	Database\catat( 'tambah', 'kategori', $id );
+	return $id;
+}
+
+function pesan_ganda( string $nama ): string {
+	/* translators: %s: nama kategori. */
+	return sprintf( __( 'Kategori "%s" sudah ada. Pakai nama lain.', 'pikat-pinjam-alat' ), $nama );
 }
 
 function hapus( int $id ): void {

@@ -267,3 +267,20 @@ function pesan_foto_besar(): string {
 	/* translators: %s: ukuran berkas. */
 	return sprintf( __( 'Fotonya terlalu besar. Situs ini menerima paling besar %s. Kecilkan dulu, atau nyalakan JavaScript supaya dikecilkan otomatis.', 'pikat-pinjam-alat' ), size_format( wp_max_upload_size() ) );
 }
+
+/** Tautan ke halaman sebelum dan sesudahnya. @param callable $tujuan Nomor halaman => alamatnya. */
+function tampilkan_pindah_halaman( int $halaman, int $semua, callable $tujuan ): void {
+	if ( $semua < 2 ) {
+		return;
+	}
+	echo '<div class="pikat-deret">';
+	if ( $halaman > 1 ) {
+		tombol( $tujuan( $halaman - 1 ), __( 'Sebelumnya', 'pikat-pinjam-alat' ) );
+	}
+	/* translators: 1: halaman sekarang, 2: jumlah halaman. */
+	echo '<span class="pikat-redup">' . esc_html( sprintf( __( 'Halaman %1$d dari %2$d', 'pikat-pinjam-alat' ), $halaman, $semua ) ) . '</span>';
+	if ( $halaman < $semua ) {
+		tombol( $tujuan( $halaman + 1 ), __( 'Berikutnya', 'pikat-pinjam-alat' ) );
+	}
+	echo '</div>';
+}

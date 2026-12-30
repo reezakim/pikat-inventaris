@@ -162,7 +162,7 @@ function simpan( int $id, array $isian, ?string $foto = null, bool $hapus_foto =
 					Unit\tulis_banyak( $unit );
 				}
 				if ( $stok ) {
-					$stok_id = Stok\tulis_masuk( $hasil[0], $stok['tempat_id'], Stok\pastikan_jumlah( $stok['jumlah'] ), __( 'Stok awal', 'pikat-pinjam-alat' ) );
+					$stok_id = Stok\tulis_masuk( $hasil[0], $stok['tempat_id'], Stok\pastikan_jumlah( $stok['jumlah'] ), Stok\alasan_awal() );
 					Database\perbarui( 'stok', array( 'batas_menipis' => Stok\pastikan_jumlah( $stok['batas'], '', 0 ) ), array( 'id' => $stok_id ) );
 				}
 				return $hasil;

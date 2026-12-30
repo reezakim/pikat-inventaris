@@ -89,19 +89,11 @@ function tampilkan_daftar_kasus(): void {
 		return;
 	}
 	tampilkan_baris_kasus( $daftar );
-	if ( $semua > 1 ) {
-		$tujuan = static fn( int $hal ): string => alamat( 'kerusakan', array( 'saring' => $saring, 'hal' => $hal ) + ( '' === $cari ? array() : array( 'cari' => rawurlencode( $cari ) ) ) );
-		echo '<div class="pikat-deret">';
-		if ( $halaman > 1 ) {
-			tombol( $tujuan( $halaman - 1 ), __( 'Sebelumnya', 'pikat-pinjam-alat' ) );
-		}
-		/* translators: 1: halaman sekarang, 2: jumlah halaman. */
-		echo '<span class="pikat-redup">' . esc_html( sprintf( __( 'Halaman %1$d dari %2$d', 'pikat-pinjam-alat' ), $halaman, $semua ) ) . '</span>';
-		if ( $halaman < $semua ) {
-			tombol( $tujuan( $halaman + 1 ), __( 'Berikutnya', 'pikat-pinjam-alat' ) );
-		}
-		echo '</div>';
-	}
+	tampilkan_pindah_halaman(
+		$halaman,
+		$semua,
+		static fn( int $hal ): string => alamat( 'kerusakan', array( 'saring' => $saring, 'hal' => $hal ) + ( '' === $cari ? array() : array( 'cari' => rawurlencode( $cari ) ) ) )
+	);
 	echo '</div>';
 }
 

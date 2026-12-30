@@ -1,0 +1,5 @@
+﻿nomor;jenis;tempat;kategori;merek;spesifikasi;izin;kelengkapan;catatan;kerusakan
+CTH-RTR-01;Router Contoh;Lab Contoh;Jaringan;Merek Contoh;4 port, WiFi;semua;1 Adaptor + 2 Kabel LAN;;
+CTH-RTR-02;Router Contoh;Lab Contoh;;;;;;Label luarnya pudar;
+CTH-RTR-03;Router Contoh;Gudang Contoh;;;;;1 Adaptor;;Port 3 mati
+CTH-OBG-01;Obeng Contoh;Gudang Contoh;Perkakas;;;tidak;tanpa;;

@@ -9,9 +9,11 @@
 namespace Pikat\Admin;
 
 use Pikat\Akun;
+use Pikat\Csv;
 use Pikat\Email;
 use Pikat\Gagal;
 use Pikat\Halaman;
+use Pikat\Impor;
 use Pikat\Jenis;
 use Pikat\Kasus;
 use Pikat\Kategori;
@@ -86,6 +88,9 @@ function daftar_aksi(): array {
 		'pikat_tutup_kasus'        => __NAMESPACE__ . '\\tangani_tutup_kasus',
 		'pikat_tambah_foto_kasus'  => __NAMESPACE__ . '\\tangani_tambah_foto_kasus',
 		'pikat_hapus_foto_kasus'   => __NAMESPACE__ . '\\tangani_hapus_foto_kasus',
+		'pikat_unggah_impor'       => __NAMESPACE__ . '\\tangani_unggah_impor',
+		'pikat_simpan_impor'       => __NAMESPACE__ . '\\tangani_simpan_impor',
+		'pikat_batal_impor'        => __NAMESPACE__ . '\\tangani_batal_impor',
 		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
 		'pikat_simpan_pengaturan'  => __NAMESPACE__ . '\\tangani_simpan_pengaturan',
 		'pikat_email_percobaan'    => __NAMESPACE__ . '\\tangani_email_percobaan',
@@ -110,15 +115,16 @@ function pastikan_boleh( string $aksi, string $izin = 'pikat_kelola' ): void {
 }
 
 /**
- * Untuk form yang membawa foto. Kiriman yang terlalu besar sampai di sini tanpa isi sama sekali.
+ * Untuk form yang membawa berkas. Kiriman yang terlalu besar sampai di sini tanpa isi sama sekali.
  *
  * @param string $kembali Dipakai kalau browser tidak menyebut halaman asalnya.
+ * @param string $pesan   Kalau berkasnya bukan foto.
  */
-function pastikan_boleh_berfoto( string $aksi, string $kembali ): void {
+function pastikan_boleh_mengunggah( string $aksi, string $kembali, string $pesan = '' ): void {
 	pastikan_akses();
 	if ( kiriman_terpotong() ) {
 		// Nonce-nya ikut hilang, jadi hanya boleh menjelaskan dan tidak menyimpan apa pun.
-		titip_pesan( 'error', pesan_foto_besar() );
+		titip_pesan( 'error', '' === $pesan ? pesan_foto_besar() : $pesan );
 		wp_safe_redirect( wp_get_raw_referer() ? wp_get_raw_referer() : $kembali );
 		exit;
 	}
@@ -223,6 +229,25 @@ function kiriman_foto( string $kunci ): ?string {
 		throw new Gagal( __( 'Fotonya tidak terkirim dengan utuh. Coba lagi.', 'pikat-pinjam-alat' ) );
 	}
 	return $_FILES[ $kunci ]['tmp_name'];
+}
+
+/** Isi berkas CSV yang diunggah. Bentuknya diperiksa Csv\baca(). */
+function kiriman_csv( string $kunci ): string {
+	$kode = kode_unggahan( $kunci );
+	if ( UPLOAD_ERR_NO_FILE === $kode ) {
+		throw new Gagal( __( 'Pilih dulu berkas CSV-nya.', 'pikat-pinjam-alat' ) );
+	}
+	if ( UPLOAD_ERR_INI_SIZE === $kode || UPLOAD_ERR_FORM_SIZE === $kode ) {
+		throw new Gagal( Csv\pesan_besar() );
+	}
+	// Dibaca lebih satu byte saja, cukup untuk tahu berkasnya kebesaran tanpa memuat semuanya.
+	$isi = UPLOAD_ERR_OK === $kode && is_uploaded_file( $_FILES[ $kunci ]['tmp_name'] )
+		? file_get_contents( $_FILES[ $kunci ]['tmp_name'], false, null, 0, Csv\BYTE_MAKSIMAL + 1 )
+		: false;
+	if ( false === $isi ) {
+		throw new Gagal( __( 'Berkasnya tidak terkirim dengan utuh. Coba lagi.', 'pikat-pinjam-alat' ) );
+	}
+	return $isi;
 }
 
 /** isian_foto() punya dua tombol: kamera dan galeri. */
@@ -382,7 +407,7 @@ function tangani_simpan_unit(): void {
 }
 
 function tangani_simpan_jenis(): void {
-	pastikan_boleh_berfoto( 'pikat_simpan_jenis', alamat( 'barang' ) );
+	pastikan_boleh_mengunggah( 'pikat_simpan_jenis', alamat( 'barang' ) );
 
 	$id    = kiriman_angka( 'id' );
 	$hapus = '1' === kiriman_teks( 'hapus_foto' );
@@ -1327,7 +1352,7 @@ function tangani_tutup(): void {
 }
 
 function tangani_periksa(): void {
-	pastikan_boleh_berfoto( 'pikat_periksa', alamat( 'meja' ) );
+	pastikan_boleh_mengunggah( 'pikat_periksa', alamat( 'meja' ) );
 	$id    = kiriman_angka( 'id' );
 	$isian = array( 'hasil' => sanitize_key( kiriman_teks( 'hasil' ) ) ) + kiriman_kerusakan();
 	$kasus = 0;
@@ -1356,7 +1381,7 @@ function tangani_periksa(): void {
 }
 
 function tangani_lapor_rusak(): void {
-	pastikan_boleh_berfoto( 'pikat_lapor_rusak', alamat( 'barang' ) );
+	pastikan_boleh_mengunggah( 'pikat_lapor_rusak', alamat( 'barang' ) );
 	$unit_id = kiriman_angka( 'unit_id' );
 	$isian   = kiriman_kerusakan();
 	$kasus   = 0;
@@ -1400,7 +1425,7 @@ function tangani_tutup_kasus(): void {
 }
 
 function tangani_tambah_foto_kasus(): void {
-	pastikan_boleh_berfoto( 'pikat_tambah_foto_kasus', alamat( 'kerusakan' ) );
+	pastikan_boleh_mengunggah( 'pikat_tambah_foto_kasus', alamat( 'kerusakan' ) );
 	$id = kiriman_angka( 'id' );
 
 	selesaikan(
@@ -1460,5 +1485,55 @@ function tangani_sudah_pulang(): void {
 		},
 		$kembali,
 		$kembali
+	);
+}
+
+function tangani_unggah_impor(): void {
+	$form = alamat( 'laporan', array( 'tampil' => 'impor' ) );
+	pastikan_boleh_mengunggah( 'pikat_unggah_impor', $form, Csv\pesan_besar() );
+	$isian = array( 'jenis' => kiriman_teks( 'jenis' ) );
+	$id    = 0;
+	selesaikan(
+		'pikat_unggah_impor',
+		static function () use ( $isian, &$id ): string {
+			$id = Impor\unggah( $isian['jenis'], kiriman_csv( 'berkas' ) );
+			return __( 'Berkasnya terbaca, dan belum ada yang disimpan. Periksa dulu isinya di bawah.', 'pikat-pinjam-alat' );
+		},
+		static function () use ( &$id ): string {
+			return alamat_pratinjau( $id );
+		},
+		$form,
+		$isian
+	);
+}
+
+function tangani_simpan_impor(): void {
+	pastikan_boleh( 'pikat_simpan_impor' );
+	$id    = kiriman_angka( 'id' );
+	$sidik = kiriman_teks( 'sidik' );
+	selesaikan(
+		'pikat_simpan_impor',
+		static function () use ( $id, $sidik ): string {
+			$hasil = Impor\simpan( $id, $sidik );
+			/* translators: 1: jenis berkasnya, 2: jumlah baris baru, 3: jumlah baris yang dilewati. */
+			return sprintf( __( 'Impor %1$s selesai: %2$s baru tersimpan, %3$s dilewati.', 'pikat-pinjam-alat' ), Impor\nama_jenis( $hasil['jenis'] ), Teks\jumlah( $hasil['baru'] ), Teks\jumlah( $hasil['lewat'] ) );
+		},
+		alamat( 'laporan', array( 'tampil' => 'impor' ) ),
+		alamat_pratinjau( $id )
+	);
+}
+
+function tangani_batal_impor(): void {
+	pastikan_boleh( 'pikat_batal_impor' );
+	$id   = kiriman_angka( 'id' );
+	$form = alamat( 'laporan', array( 'tampil' => 'impor' ) );
+	selesaikan(
+		'pikat_batal_impor',
+		static function () use ( $id ): string {
+			Impor\batal( $id );
+			return __( 'Impornya dibatalkan. Tidak ada yang disimpan.', 'pikat-pinjam-alat' );
+		},
+		$form,
+		$form
 	);
 }

@@ -235,6 +235,27 @@ function tulis_masuk( int $jenis_id, int $tempat_id, int $jumlah, ?string $alasa
 	return $stok_id;
 }
 
+/**
+ * Untuk stok yang diimpor. Barisnya disisipkan biasa, bukan lewat baris_stok(), supaya yang
+ * keburu dibuat petugas lain ditolak dan tidak diam-diam bertambah (L-13).
+ */
+function tulis_awal( int $jenis_id, int $tempat_id, int $jumlah, int $batas ): int {
+	Database\sisip(
+		'stok',
+		array(
+			'jenis_id'      => $jenis_id,
+			'tempat_id'     => $tempat_id,
+			'batas_menipis' => $batas,
+		),
+		__( 'Stoknya di tempat itu baru saja dibuat petugas lain.', 'pikat-pinjam-alat' )
+	);
+	return tulis_masuk( $jenis_id, $tempat_id, $jumlah, alasan_awal() );
+}
+
+function alasan_awal(): string {
+	return __( 'Stok awal', 'pikat-pinjam-alat' );
+}
+
 /** ID baris untuk jenis dan tempat ini. Satu perintah, jadi dua petugas tidak bisa membuat dua baris. */
 function baris_stok( int $jenis_id, int $tempat_id ): int {
 	global $wpdb;

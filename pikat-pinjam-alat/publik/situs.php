@@ -75,6 +75,11 @@ function daftar_bagian(): array {
 			'isi'   => 'Pikat\\Admin\\halaman_kerusakan',
 			'angka' => 'Pikat\\Kasus\\jumlah_terbuka',
 		),
+		'laporan' => array(
+			'judul' => __( 'Laporan', 'pikat-pinjam-alat' ),
+			'izin'  => 'pikat_pantau',
+			'isi'   => 'Pikat\\Admin\\halaman_laporan',
+		),
 		'katalog' => array(
 			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
 			'izin'  => 'pikat_ajukan',

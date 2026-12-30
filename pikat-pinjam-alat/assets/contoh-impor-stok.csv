@@ -1,0 +1,4 @@
+﻿jenis;satuan;tempat;jumlah;kategori;merek;izin;batas_menipis
+Kabel UTP Contoh;meter;Gudang Contoh;305;Jaringan;Merek Contoh;semua;50
+Kabel UTP Contoh;meter;Lab Contoh;40;;;;
+Konektor RJ45 Contoh;buah;Gudang Contoh;200;Jaringan;;khusus;25
