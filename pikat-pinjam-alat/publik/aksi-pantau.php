@@ -1,12 +1,15 @@
 <?php
 /**
  * Penerima form yang boleh dipakai Penanggung jawab. Terpisah dari milik petugas, supaya
- * jelas hanya dua ini yang dijaga pikat_pantau: mencatat dan mengirim pesan (M-8).
+ * jelas hanya tiga ini yang dijaga pikat_pantau: mencatat, mengirim pesan (M-8), dan
+ * mengekspor unit atau stok (L-14).
  */
 
 namespace Pikat\Publik;
 
 use Pikat\Admin;
+use Pikat\Ekspor;
+use Pikat\Gagal;
 use Pikat\Kasus;
 use Pikat\Peminjam;
 
@@ -17,6 +20,7 @@ function daftar_aksi_pantau(): array {
 	return array(
 		'pikat_catat_kasus' => __NAMESPACE__ . '\\tangani_catat_kasus',
 		'pikat_pesan_kasus' => __NAMESPACE__ . '\\tangani_pesan_kasus',
+		'pikat_ekspor'      => __NAMESPACE__ . '\\tangani_ekspor',
 	);
 }
 
@@ -63,5 +67,38 @@ function tangani_pesan_kasus(): void {
 		$kembali,
 		$kembali,
 		$isian
+	);
+}
+
+/** Berhasil berarti berkasnya langsung terkirim, jadi tidak ada halaman yang dialihkan. */
+function tangani_ekspor(): void {
+	Admin\pastikan_akses( 'pikat_pantau' );
+	$jenis = Admin\kiriman_teks( 'isi' );
+	// Izinnya tergantung isi berkasnya, jadi dicek sebelum apa pun dibaca dari database.
+	if ( in_array( $jenis, Ekspor\HANYA_PETUGAS, true ) ) {
+		Admin\pastikan_akses( 'pikat_kelola' );
+	}
+	check_admin_referer( 'pikat_ekspor' );
+	$isian = array(
+		'isi'     => $jenis,
+		'pemisah' => Admin\kiriman_teks( 'pemisah' ),
+		'mulai'   => Admin\kiriman_teks( 'mulai' ),
+		'sampai'  => Admin\kiriman_teks( 'sampai' ),
+	);
+	try {
+		Ekspor\pastikan_pilihan( $jenis, $isian['pemisah'] );
+		$berkas = Ekspor\buat( $jenis, Ekspor\PEMISAH[ $isian['pemisah'] ], current_user_can( 'pikat_kelola' ), $isian['mulai'], $isian['sampai'] );
+	} catch ( Gagal $e ) {
+		Admin\titip_pesan( 'error', $e->getMessage(), 'pikat_ekspor', $isian );
+		wp_safe_redirect( Admin\alamat( 'laporan', array( 'tampil' => 'ekspor' ) ) );
+		exit;
+	}
+	Admin\kirim_berkas(
+		200,
+		$berkas['isi'],
+		array(
+			'Content-Type'        => 'text/csv; charset=utf-8',
+			'Content-Disposition' => 'attachment; filename="' . $berkas['nama'] . '"',
+		)
 	);
 }

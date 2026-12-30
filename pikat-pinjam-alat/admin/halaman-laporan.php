@@ -19,6 +19,9 @@ function halaman_laporan(): void {
 		return;
 	}
 	switch ( $tampil ) {
+		case 'ekspor':
+			tampilkan_form_ekspor();
+			break;
 		case 'impor':
 			tampilkan_form_impor();
 			break;
@@ -33,7 +36,10 @@ function halaman_laporan(): void {
 
 /** Judul, pesan, dan menu kecilnya. Pemanggilnya yang menutup div-nya. */
 function buka_laporan( string $aktif ): void {
-	$bagian = array( 'impor' => __( 'Impor', 'pikat-pinjam-alat' ) );
+	$bagian = array(
+		'impor'  => __( 'Impor', 'pikat-pinjam-alat' ),
+		'ekspor' => __( 'Ekspor', 'pikat-pinjam-alat' ),
+	);
 	if ( ! current_user_can( 'pikat_kelola' ) ) {
 		$bagian = array_diff_key( $bagian, array_flip( LAPORAN_PETUGAS ) );
 	}

@@ -22,23 +22,5 @@ function jawab_foto( int $id ): array {
 
 function kirim_foto(): never {
 	list( $kode, $isi ) = jawab_foto( Admin\angka( Admin\teks_alamat( 'foto' ) ) );
-	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-		define( 'DONOTCACHEPAGE', true );
-	}
-	// Spasi atau peringatan dari plugin lain akan merusak gambarnya.
-	while ( ob_get_level() && ob_end_clean() ) {
-		continue;
-	}
-	// Kalau PHP memampatkannya lagi, Content-Length jadi salah dan gambarnya terpotong.
-	ini_set( 'zlib.output_compression', '0' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
-	status_header( $kode );
-	header( 'Cache-Control: private, no-store' );
-	header( 'X-Content-Type-Options: nosniff' );
-	header( 'X-Robots-Tag: noindex, nofollow' );
-	if ( 200 === $kode ) {
-		header( 'Content-Type: image/jpeg' );
-	}
-	header( 'Content-Length: ' . strlen( $isi ) );
-	echo $isi; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- isi JPEG, bukan HTML.
-	exit;
+	Admin\kirim_berkas( $kode, $isi, 200 === $kode ? array( 'Content-Type' => 'image/jpeg' ) : array() );
 }

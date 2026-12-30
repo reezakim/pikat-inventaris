@@ -43,7 +43,7 @@ tes( 'Menu Kerusakan tampil untuk petugas dan Penanggung jawab beserta angkanya,
 
 tes( 'Aksi Penanggung jawab dijaga pikat_pantau, nonce, dan login, dan terpisah dari dua daftar lain', function () {
 	$aksi = Publik\daftar_aksi_pantau();
-	sama( array( 'pikat_catat_kasus', 'pikat_pesan_kasus' ), array_keys( $aksi ) );
+	sama( array( 'pikat_catat_kasus', 'pikat_pesan_kasus', 'pikat_ekspor' ), array_keys( $aksi ) );
 	sama( array(), array_intersect_key( $aksi, Admin\daftar_aksi() + Publik\daftar_aksi() ) );
 	foreach ( $aksi as $nama => $penangan ) {
 		foreach ( array( '', 'subscriber', 'pikat_peminjam' ) as $role ) {

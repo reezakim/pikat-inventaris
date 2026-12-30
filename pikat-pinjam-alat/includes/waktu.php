@@ -37,6 +37,39 @@ function dari_form( string $isian, string $label ): string {
 	return $waktu->setTimezone( new \DateTimeZone( 'UTC' ) )->format( FORMAT_DB );
 }
 
+/**
+ * Rentang tanggal menurut jam situs. "Sampai" berarti sampai akhir hari itu.
+ *
+ * @param string $mulai  Y-m-d. Kosong berarti 30 hari terakhir.
+ * @return object mulai dan sampai untuk ditampilkan, dari dan sebelum dalam UTC untuk kueri,
+ *                dan hari, yaitu jumlah harinya.
+ */
+function rentang( string $mulai, string $sampai ): object {
+	$akhir = '' === $sampai ? lokal( sekarang() )->setTime( 0, 0 ) : tanggal( $sampai );
+	$awal  = '' === $mulai ? $akhir->modify( '-29 days' ) : tanggal( $mulai );
+	if ( $awal > $akhir ) {
+		throw new Gagal( __( 'Rentang tanggalnya terbalik. Tanggal mulai harus sebelum tanggal sampai.', 'pikat-pinjam-alat' ) );
+	}
+	$utc = static fn( \DateTimeImmutable $hari ) => $hari->setTimezone( new \DateTimeZone( 'UTC' ) )->format( FORMAT_DB );
+	return (object) array(
+		'mulai'   => $awal->format( 'Y-m-d' ),
+		'sampai'  => $akhir->format( 'Y-m-d' ),
+		'dari'    => $utc( $awal ),
+		'sebelum' => $utc( $akhir->modify( '+1 day' ) ),
+		'hari'    => (int) $awal->diff( $akhir )->days + 1,
+	);
+}
+
+/** Pukul 00.00 di tanggal itu, menurut jam situs. */
+function tanggal( string $isian ): \DateTimeImmutable {
+	$hari = \DateTimeImmutable::createFromFormat( '!Y-m-d', $isian, wp_timezone() );
+	if ( ! $hari || $hari->format( 'Y-m-d' ) !== $isian ) {
+		/* translators: %s: tanggal yang ditulis. */
+		throw new Gagal( sprintf( __( 'Tanggal "%s" tidak dikenali. Pilih lagi dari kalendernya.', 'pikat-pinjam-alat' ), $isian ) );
+	}
+	return $hari;
+}
+
 function untuk_form( string $utc ): string {
 	return lokal( $utc )->format( FORMAT_FORM );
 }

@@ -284,3 +284,31 @@ function tampilkan_pindah_halaman( int $halaman, int $semua, callable $tujuan ):
 	}
 	echo '</div>';
 }
+
+/**
+ * Mengirim foto atau CSV, bukan halaman. Isinya milik orang tertentu, jadi tidak boleh
+ * disimpan cache mana pun.
+ *
+ * @param array<string, string> $kepala Header tambahan, misalnya Content-Type.
+ */
+function kirim_berkas( int $kode, string $isi, array $kepala ): never {
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true );
+	}
+	// Spasi atau peringatan dari plugin lain akan merusak isinya.
+	while ( ob_get_level() && ob_end_clean() ) {
+		continue;
+	}
+	// Kalau PHP memampatkannya lagi, Content-Length jadi salah dan isinya terpotong.
+	ini_set( 'zlib.output_compression', '0' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+	status_header( $kode );
+	header( 'Cache-Control: private, no-store' );
+	header( 'X-Content-Type-Options: nosniff' );
+	header( 'X-Robots-Tag: noindex, nofollow' );
+	foreach ( $kepala as $nama => $nilai ) {
+		header( $nama . ': ' . $nilai );
+	}
+	header( 'Content-Length: ' . strlen( $isi ) );
+	echo $isi; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- isi berkas, bukan HTML.
+	exit;
+}
