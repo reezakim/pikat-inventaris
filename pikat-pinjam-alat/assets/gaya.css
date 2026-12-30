@@ -926,14 +926,19 @@ input[type="radio"] {
 		padding-top: 6px;
 	}
 
+	/* Turun ke baris berikutnya, bukan digeser, supaya menu terakhir tidak luput dari pandangan. */
 	.pikat-menu {
+		flex-wrap: wrap;
+		gap: 0;
 		order: 1;
-		overflow-x: auto;
 		width: 100%;
 	}
 
 	.pikat-menu a {
-		padding: 0 10px;
+		gap: 5px;
+		min-height: 44px;
+		padding: 0 7px;
+		font-size: 15px;
 	}
 
 	.pikat-akun span {

@@ -197,7 +197,7 @@ function tampilkan_kasus( int $id ): void {
 		tampilkan_foto_kasus( $kasus, $foto, $terbuka && $petugas );
 		if ( $terbuka && $petugas && count( $foto ) < Kasus\FOTO_MAKSIMAL ) {
 			buka_form( 'pikat_tambah_foto_kasus', array( 'id' => $id ), true );
-			isian_foto( petunjuk_foto_kasus() );
+			isian_foto( petunjuk_foto_kasus(), false, null, false );
 			printf( '<div class="pikat-deret"><button type="submit" class="pikat-tombol">%s</button></div>', esc_html__( 'Tambah foto', 'pikat-pinjam-alat' ) );
 			tutup_form();
 		}
@@ -332,7 +332,7 @@ function isian_kerusakan( array $isian, bool $wajib ): void {
 	</fieldset>
 	<p class="pikat-label"><?php esc_html_e( 'Foto (opsional)', 'pikat-pinjam-alat' ); ?></p>
 	<?php
-	isian_foto( petunjuk_foto_kasus(), ! empty( $isian['foto_dipilih'] ) );
+	isian_foto( petunjuk_foto_kasus(), ! empty( $isian['foto_dipilih'] ), null, false );
 }
 
 function tampilkan_form_lapor( int $unit_id ): void {

@@ -66,7 +66,7 @@ tes( 'Pembaruan dari versi 10: unit rusak mendapat satu kasus, unit lain tidak, 
 	$unit = isi_tabel( 'unit' );
 	$wpdb->query( $wpdb->prepare( 'DROP TABLE %i, %i, %i', Database\tabel( 'kasus' ), Database\tabel( 'kasus_catatan' ), Database\tabel( 'kasus_foto' ) ) );
 
-	sama( '11', perbarui_dari( '10' ) );
+	sama( Database\VERSI, perbarui_dari( '10' ) );
 	$kasus = isi_tabel( 'kasus' );
 	sama( array( (string) $dipinjam, (string) $tanpa ), array_column( $kasus, 'unit_id' ) );
 	$satu = $kasus[0];
@@ -78,10 +78,10 @@ tes( 'Pembaruan dari versi 10: unit rusak mendapat satu kasus, unit lain tidak, 
 	sama( array(), Surat::ambil() );
 
 	$keadaan = keadaan_kasus();
-	sama( '11', perbarui_dari( '10' ) );
+	sama( Database\VERSI, perbarui_dari( '10' ) );
 	sama( $keadaan, keadaan_kasus(), 'dijalankan lagi' );
 	Kasus\tutup( (int) $satu['id'], 'diperbaiki', 'Sudah diganti' );
-	sama( '11', perbarui_dari( '10' ) );
+	sama( Database\VERSI, perbarui_dari( '10' ) );
 	sama( 2, jumlah_baris( 'kasus' ), 'yang sudah ditutup tidak dibuat lagi' );
 } );
 

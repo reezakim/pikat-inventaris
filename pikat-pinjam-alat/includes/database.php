@@ -12,7 +12,7 @@ use Pikat\Pemasangan;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '11';
+const VERSI = '12';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -452,6 +452,15 @@ function struktur(): array {
   PRIMARY KEY  (id),
   KEY kasus_id (kasus_id)
 ) ENGINE=InnoDB {$c};",
+		'impor'                => "CREATE TABLE {$p}impor (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  jenis varchar(20) NOT NULL,
+  isi longtext NOT NULL,
+  dibuat_pada datetime NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY user_id (user_id)
+) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   user_id bigint(20) unsigned NOT NULL,
@@ -461,7 +470,9 @@ function struktur(): array {
   data longtext NULL,
   dibuat_pada datetime NOT NULL,
   PRIMARY KEY  (id),
-  KEY objek (objek,objek_id)
+  KEY objek (objek,objek_id),
+  KEY dibuat_pada (dibuat_pada),
+  KEY user_id (user_id)
 ) ENGINE=InnoDB {$c};",
 	);
 }

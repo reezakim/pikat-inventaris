@@ -16,6 +16,7 @@
 	const batas = Number( teks.batas );
 	const sisi = Number( teks.sisi );
 	const semula = Array.from( pratinjau.childNodes );
+	const tersembunyi = pratinjau.hidden;
 	let alamat = '';
 	let urutan = 0;
 
@@ -46,6 +47,7 @@
 		URL.revokeObjectURL( alamat );
 		if ( ! berkas ) {
 			pratinjau.replaceChildren( ...semula );
+			pratinjau.hidden = tersembunyi;
 			return;
 		}
 		alamat = URL.createObjectURL( berkas );
@@ -60,6 +62,7 @@
 		gambar.src = alamat;
 		bingkai.append( gambar );
 		pratinjau.replaceChildren( bingkai );
+		pratinjau.hidden = false;
 	}
 
 	async function pilih( pilihan ) {

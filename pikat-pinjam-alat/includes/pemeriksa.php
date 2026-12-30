@@ -38,6 +38,7 @@ function jalankan(): void {
 		return;
 	}
 	$sekarang = Waktu\sekarang();
+	hapus_impor_lama( $sekarang );
 	$telat    = perlu_dikirimi( 'ditegur_untuk', '1970-01-01 00:00:00', $sekarang, SEKALI_JALAN );
 	kabari( $telat, 'ditegur_untuk', 'Pikat\\Email\\terlambat' );
 
@@ -45,6 +46,17 @@ function jalankan(): void {
 	$sisa  = SEKALI_JALAN - count( $telat );
 	if ( $jarak > 0 && $sisa > 0 ) {
 		kabari( perlu_dikirimi( 'diingatkan_untuk', $sekarang, Waktu\geser( $sekarang, $jarak ), $sisa ), 'diingatkan_untuk', 'Pikat\\Email\\pengingat' );
+	}
+}
+
+/** Pratinjau impor yang ditinggalkan bisa berisi nomor WhatsApp, jadi tidak disimpan lebih dari sehari. */
+function hapus_impor_lama( string $sekarang ): void {
+	global $wpdb;
+	try {
+		Database\tulis( static fn() => $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE dibuat_pada < %s', Database\tabel( 'impor' ), Waktu\geser( $sekarang, -24 ) ) ) );
+	} catch ( Gagal $e ) {
+		// Dicoba lagi jam berikutnya. Email tenggatnya tetap harus jalan.
+		return;
 	}
 }
 

@@ -228,11 +228,19 @@ function tampilkan_tidak_ditemukan( string $teks, string $kembali ): void {
  * @param string      $petunjuk    Siapa yang bisa melihat fotonya, atau apa yang boleh difoto.
  * @param bool        $pilih_ulang Browser tidak mengisi ulang pilihan berkas setelah gagal disimpan.
  * @param object|null $sekarang    Yang fotonya sudah tersimpan: nama dan foto_id.
+ * @param bool        $bingkai     false kalau tidak ada foto lama yang akan diganti. Bingkainya
+ *                                 baru ditampilkan foto.js setelah fotonya dipilih.
  */
-function isian_foto( string $petunjuk, bool $pilih_ulang = false, ?object $sekarang = null ): void {
+function isian_foto( string $petunjuk, bool $pilih_ulang = false, ?object $sekarang = null, bool $bingkai = true ): void {
 	$batas = wp_max_upload_size();
 	?>
-	<div class="pikat-bingkai" id="pikat-pratinjau"><?php \Pikat\Publik\gambar_jenis( $sekarang ?? (object) array( 'nama' => __( 'Belum ada foto', 'pikat-pinjam-alat' ), 'foto_id' => null ), 'large' ); ?></div>
+	<div class="pikat-bingkai" id="pikat-pratinjau"<?php echo $bingkai ? '' : ' hidden'; ?>>
+		<?php
+		if ( $bingkai ) {
+			\Pikat\Publik\gambar_jenis( $sekarang ?? (object) array( 'nama' => __( 'Belum ada foto', 'pikat-pinjam-alat' ), 'foto_id' => null ), 'large' );
+		}
+		?>
+	</div>
 	<div class="pikat-pilih-foto" id="pikat-pilih-foto"
 		data-batas="<?php echo (int) $batas; ?>" data-sisi="<?php echo (int) \Pikat\Foto\SISI_TERPANJANG; ?>"
 		data-proses="<?php esc_attr_e( 'Mengecilkan foto...', 'pikat-pinjam-alat' ); ?>"

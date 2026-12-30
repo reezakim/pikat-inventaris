@@ -370,7 +370,8 @@ function buatkan_untuk_unit_rusak(): void {
 							AND NOT EXISTS ( SELECT 1 FROM %i k WHERE k.kunci_unit_id = u.id )
 						ORDER BY u.id",
 						Database\tabel( 'kasus' ),
-						__( 'Dicatat sebelum ada laporan kerusakan. Lihat catatan pinjamannya.', 'pikat-pinjam-alat' ),
+						// Sengaja tidak lewat __(), karena migrasi berjalan sebelum bahasa dimuat.
+						'Dicatat sebelum ada laporan kerusakan. Lihat catatan pinjamannya.',
 						Waktu\sekarang(),
 						Database\tabel( 'unit' ),
 						Database\tabel( 'pinjaman' ),

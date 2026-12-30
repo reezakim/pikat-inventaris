@@ -21,6 +21,7 @@ require_once __DIR__ . '/includes/gagal.php';
 require_once __DIR__ . '/includes/teks.php';
 require_once __DIR__ . '/includes/waktu.php';
 require_once __DIR__ . '/includes/database.php';
+require_once __DIR__ . '/includes/csv.php';
 require_once __DIR__ . '/includes/tempat.php';
 require_once __DIR__ . '/includes/status.php';
 require_once __DIR__ . '/includes/kategori.php';
