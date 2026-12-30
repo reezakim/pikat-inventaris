@@ -58,7 +58,7 @@ The plugin suggests a text for your privacy policy under Settings > Privacy. It 
 
 = What happens to my data when I delete the plugin? =
 
-Nothing. Deactivating or deleting the plugin leaves all data in the database, and everything is back when you install it again.
+Nothing. Deactivating or deleting the plugin leaves all data in the database, and everything is back when you install it again. WordPress will still ask whether to delete the plugin "and its data". That question appears for every plugin with its own clean-up step. The data only goes if you chose that in the PIKAT settings.
 
 If you want the data gone, tick "Hapus semua data PIKAT saat plugin ini dihapus" in the PIKAT settings before you delete the plugin. Everything that belongs to PIKAT is then removed, including item photos uploaded through PIKAT, and the PIKAT page moves to the Trash. WordPress user accounts are kept, but they lose their PIKAT permissions. This cannot be undone.
 

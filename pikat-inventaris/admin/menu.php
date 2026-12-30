@@ -71,7 +71,7 @@ function tampilkan_menu_dashboard(): void {
 			wp_admin_notice( esc_html( $titipan['teks'] ), array( 'type' => $titipan['jenis'] ) );
 		}
 		if ( Halaman\id() ) {
-			echo '<p>' . esc_html__( 'Serah terima, barang, peminjam, dan tempat diurus di halaman PIKAT di situsmu.', 'pikat-inventaris' ) . '</p>';
+			echo '<p>' . esc_html__( 'Serah terima, barang, peminjam, dan tempat diurus di halaman PIKAT di situsmu. Kalau baru mulai, isi Tempat dulu, lalu Barang dan Peminjam.', 'pikat-inventaris' ) . '</p>';
 			printf( '<p><a class="button button-primary" href="%s">%s</a></p>', esc_url( alamat( 'meja' ) ), esc_html__( 'Buka PIKAT', 'pikat-inventaris' ) );
 		} elseif ( current_user_can( 'manage_options' ) ) {
 			echo '<p>' . esc_html__( 'Halaman PIKAT tidak ada, mungkin terhapus. Datanya tetap aman. Buat halamannya lagi supaya petugas bisa bekerja.', 'pikat-inventaris' ) . '</p>';
@@ -158,7 +158,7 @@ function tampilkan_form_pengaturan(): void {
 function tampilkan_form_hapus_data(): void {
 	$jumlah = HapusData\jumlah();
 	echo '<h2>' . esc_html__( 'Hapus data', 'pikat-inventaris' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Menonaktifkan atau menghapus plugin tidak menghapus datanya, jadi bisa dilanjutkan setelah plugin dipasang lagi. Centang pilihan ini hanya kalau semua datanya memang tidak dibutuhkan lagi.', 'pikat-inventaris' ) . '</p>';
+	echo '<p>' . esc_html__( 'Menonaktifkan atau menghapus plugin tidak menghapus datanya, jadi bisa dilanjutkan setelah plugin dipasang lagi. WordPress tetap akan bertanya apakah datanya ikut dihapus, tapi yang menentukan adalah pilihan di bawah ini. Centang hanya kalau semua datanya memang tidak dibutuhkan lagi.', 'pikat-inventaris' ) . '</p>';
 	buka_form( 'pikat_simpan_hapus_data' );
 	?>
 		<p><label><input type="checkbox" name="hapus_data" value="1" aria-describedby="pikat-hapus-bantuan" <?php checked( HapusData\menyala() ); ?>> <?php esc_html_e( 'Hapus semua data PIKAT saat plugin ini dihapus', 'pikat-inventaris' ); ?></label></p>

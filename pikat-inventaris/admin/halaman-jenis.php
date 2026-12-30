@@ -467,6 +467,7 @@ function isian_pengajuan( array $isian ): void {
 				<option value="<?php echo esc_attr( $kode ); ?>" <?php selected( $kode, $isian['izin'] ); ?>><?php echo esc_html( Jenis\nama_izin( $kode ) ); ?></option>
 				<?php endforeach; ?>
 			</select>
+			<p class="pikat-redup"><?php esc_html_e( 'Barang yang tidak bisa diajukan tidak tampil di katalog peminjam. Petugas tetap bisa menyerahkannya.', 'pikat-inventaris' ); ?></p>
 		</div>
 		<div class="pikat-isi">
 			<label for="pikat-maks_per_orang"><?php esc_html_e( 'Paling banyak per orang (opsional)', 'pikat-inventaris' ); ?></label>
