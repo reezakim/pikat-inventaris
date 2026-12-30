@@ -7,6 +7,7 @@ namespace Pikat\Tes;
 
 use Pikat\Admin;
 use Pikat\Database;
+use Pikat\Kasus;
 use Pikat\Penerimaan;
 use Pikat\Pinjaman;
 use Pikat\Status;
@@ -36,6 +37,9 @@ function terima( int $pinjaman_id, array $hasil, int $tempat_id = 1, string $cat
 }
 
 const LENGKAP = array( 'Adaptor' => 'lengkap', 'Kabel LAN' => 'lengkap' );
+
+/** Isian wajib kalau hasil periksanya rusak (M-1). */
+const RUSAK = array( 'kerusakan' => 'Layar retak', 'penyebab' => 'pemakaian' );
 
 tes( 'Terima mencatat waktu, petugas, dan tempat (A-13), unit belum tersedia (A-16)', function () {
 	$id = pinjam( $unit = unit_baru() );
@@ -99,7 +103,7 @@ tes( 'A-21 unit tidak bisa diperiksa dan diserahkan sebelum kelengkapannya beres
 	$id = pinjam( $unit = unit_baru() );
 	terima( $id, array( 'Adaptor' => 'belum_kembali' ) + LENGKAP );
 	foreach ( array( 'layak', 'rusak' ) as $hasil ) {
-		ditolak( fn() => Penerimaan\periksa( $id, $hasil ), 'Router 03 belum bisa diperiksa: Adaptor belum kembali' );
+		ditolak( fn() => Penerimaan\periksa( $id, $hasil, RUSAK ), 'Router 03 belum bisa diperiksa: Adaptor belum kembali' );
 	}
 	ditolak( fn() => pinjam( $unit ), 'belum bisa diserahkan' );
 	sama( 'perlu_dicek', status( $unit ) );
@@ -212,15 +216,13 @@ tes( 'A-22 layak menyelesaikan pinjaman dan melepas kuncinya', function () {
 
 tes( 'A-22 rusak menyelesaikan pinjaman, unit rusak sampai diperbaiki', function () {
 	$unit = unit_baru();
-	ditolak( fn() => Unit\tandai_diperbaiki( $unit ), 'tidak sedang rusak' );
-	$id = pinjam( $unit );
-	ditolak( fn() => Unit\tandai_diperbaiki( $unit ), 'pinjaman berjalan' );
+	$id   = pinjam( $unit );
 	terima( $id, LENGKAP );
-	Penerimaan\periksa( $id, 'rusak' );
+	$kasus = Penerimaan\periksa( $id, 'rusak', RUSAK );
 	sama( 'selesai', Pinjaman\ambil( $id )->status );
 	sama( 'rusak', status( $unit ) );
 	ditolak( fn() => pinjam( $unit ), 'rusak' );
-	Unit\tandai_diperbaiki( $unit );
+	Kasus\tutup( $kasus, 'diperbaiki', 'Sudah diganti' );
 	sama( 'tersedia', status( $unit ) );
 } );
 

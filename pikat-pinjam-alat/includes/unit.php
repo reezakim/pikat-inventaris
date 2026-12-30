@@ -217,11 +217,20 @@ function ubah( int $id, array $isian, ?string $sidik = null ): void {
 function arsipkan( int $id ): void {
 	urus_tanpa_pinjaman(
 		$id,
-		static function () use ( $id ): void {
-			Database\perbarui( 'unit', array( 'diarsipkan_pada' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
-			Database\catat( 'arsipkan', 'unit', $id );
+		static function ( object $unit ) use ( $id ): void {
+			if ( 'rusak' === $unit->kondisi ) {
+				/* translators: %s: nomor unit. */
+				throw new Gagal( sprintf( __( '%s punya laporan kerusakan yang masih terbuka. Tutup laporannya dengan Tidak diperbaiki, dan unitnya ikut diarsipkan.', 'pikat-pinjam-alat' ), $unit->nomor ) );
+			}
+			tulis_arsip( $id );
 		}
 	);
+}
+
+/** Tanpa transaksi dan pemeriksaan sendiri, supaya bisa tersimpan bersama kasus yang ditutup (M-9). */
+function tulis_arsip( int $id ): void {
+	Database\perbarui( 'unit', array( 'diarsipkan_pada' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
+	Database\catat( 'arsipkan', 'unit', $id );
 }
 
 /** Unit sudah tiba di tempat asalnya (A-24). */
@@ -239,25 +248,10 @@ function sudah_pulang( int $id ): void {
 	);
 }
 
-/** Mengakhiri kondisi rusak hasil pemeriksaan (A-22). */
-function tandai_diperbaiki( int $id ): void {
-	urus_tanpa_pinjaman(
-		$id,
-		static function ( object $unit ) use ( $id ): void {
-			if ( 'rusak' !== $unit->kondisi ) {
-				/* translators: %s: nomor unit. */
-				throw new Gagal( sprintf( __( '%s tidak sedang rusak.', 'pikat-pinjam-alat' ), $unit->nomor ) );
-			}
-			Database\perbarui( 'unit', array( 'kondisi' => 'baik' ), array( 'id' => $id ) );
-			Database\catat( 'diperbaiki', 'unit', $id );
-		}
-	);
-}
-
 /** Selama ada pinjaman berjalan, keadaan unit hanya boleh berubah lewat terima dan periksa. */
-function urus_tanpa_pinjaman( int $id, callable $kerja ): void {
-	Database\transaksi(
-		static function () use ( $id, $kerja ): void {
+function urus_tanpa_pinjaman( int $id, callable $kerja ): mixed {
+	return Database\transaksi(
+		static function () use ( $id, $kerja ): mixed {
 			kunci( $id );
 			$unit = ambil( $id );
 			if ( null !== $unit->diarsipkan_pada ) {
@@ -268,7 +262,7 @@ function urus_tanpa_pinjaman( int $id, callable $kerja ): void {
 				/* translators: %s: nomor unit. */
 				throw new Gagal( sprintf( __( '%s masih punya pinjaman berjalan. Selesaikan dulu pinjamannya.', 'pikat-pinjam-alat' ), $unit->nomor ) );
 			}
-			$kerja( $unit );
+			return $kerja( $unit );
 		}
 	);
 }

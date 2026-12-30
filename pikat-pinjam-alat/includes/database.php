@@ -6,12 +6,13 @@
 namespace Pikat\Database;
 
 use Pikat\Gagal;
+use Pikat\Kasus;
 use Pikat\Pemasangan;
 
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '10';
+const VERSI = '11';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -47,6 +48,9 @@ function perbarui_struktur(): void {
 			isi_jenis_unit();
 			if ( (int) get_option( 'pikat_versi_db' ) < 8 ) {
 				anggap_sudah_ditegur();
+			}
+			if ( (int) get_option( 'pikat_versi_db' ) < 11 ) {
+				Kasus\buatkan_untuk_unit_rusak();
 			}
 			Pemasangan\pasang_role();
 			update_option( 'pikat_versi_db', VERSI );
@@ -409,6 +413,44 @@ function struktur(): array {
   PRIMARY KEY  (id),
   KEY stok_id (stok_id),
   KEY pengajuan_isi_id (pengajuan_isi_id)
+) ENGINE=InnoDB {$c};",
+		'kasus'                => "CREATE TABLE {$p}kasus (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  unit_id bigint(20) unsigned NOT NULL,
+  kunci_unit_id bigint(20) unsigned NULL,
+  pinjaman_id bigint(20) unsigned NULL,
+  kerusakan text NOT NULL,
+  penyebab varchar(20) NOT NULL,
+  status varchar(20) NOT NULL DEFAULT 'terbuka',
+  hasil text NULL,
+  dibuka_pada datetime NOT NULL,
+  dibuka_oleh bigint(20) unsigned NOT NULL,
+  ditutup_pada datetime NULL,
+  ditutup_oleh bigint(20) unsigned NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY kunci_unit_id (kunci_unit_id),
+  KEY unit_id (unit_id),
+  KEY pinjaman_id (pinjaman_id)
+) ENGINE=InnoDB {$c};",
+		'kasus_catatan'        => "CREATE TABLE {$p}kasus_catatan (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  kasus_id bigint(20) unsigned NOT NULL,
+  isi text NOT NULL,
+  untuk_peminjam tinyint(1) NOT NULL DEFAULT 0,
+  dibuat_pada datetime NOT NULL,
+  dibuat_oleh bigint(20) unsigned NOT NULL,
+  PRIMARY KEY  (id),
+  KEY kasus_id (kasus_id)
+) ENGINE=InnoDB {$c};",
+		'kasus_foto'           => "CREATE TABLE {$p}kasus_foto (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  kasus_id bigint(20) unsigned NOT NULL,
+  tipe varchar(30) NOT NULL,
+  isi mediumblob NOT NULL,
+  dibuat_pada datetime NOT NULL,
+  dibuat_oleh bigint(20) unsigned NOT NULL,
+  PRIMARY KEY  (id),
+  KEY kasus_id (kasus_id)
 ) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

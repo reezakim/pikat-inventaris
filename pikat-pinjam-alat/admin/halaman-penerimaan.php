@@ -6,6 +6,7 @@
 namespace Pikat\Admin;
 
 use Pikat\Peminjam;
+use Pikat\Kasus;
 use Pikat\Penerimaan;
 use Pikat\Pinjaman;
 use Pikat\Status;
@@ -177,10 +178,27 @@ function tampilkan_periksa( int $id ): void {
 					<label class="pikat-centang"><input type="radio" name="hasil" value="layak" required> <?php esc_html_e( 'Layak, boleh dipinjam lagi', 'pikat-pinjam-alat' ); ?></label>
 					<label class="pikat-centang"><input type="radio" name="hasil" value="rusak" required> <?php esc_html_e( 'Rusak, tahan dulu sampai diperbaiki', 'pikat-pinjam-alat' ); ?></label>
 				</fieldset>
+				<?php isian_kerusakan( isian_lama( 'pikat_periksa' ) ); ?>
 				<div class="pikat-deret"><button type="submit" class="pikat-tombol pikat-utama"><?php esc_html_e( 'Simpan hasil', 'pikat-pinjam-alat' ); ?></button></div>
 			<?php tutup_form(); ?>
 		<?php endif; ?>
 	</div>
+	<?php
+}
+
+/** Dipakai Periksa dan Laporkan rusak. @param array $isian Isian yang tadi ditolak. */
+function isian_kerusakan( array $isian ): void {
+	?>
+	<div class="pikat-isi">
+		<label for="pikat-kerusakan"><?php esc_html_e( 'Apa yang rusak', 'pikat-pinjam-alat' ); ?></label>
+		<textarea id="pikat-kerusakan" name="kerusakan" rows="3" maxlength="<?php echo (int) Kasus\HURUF_MAKSIMAL; ?>"><?php echo esc_textarea( $isian['kerusakan'] ?? '' ); ?></textarea>
+	</div>
+	<fieldset class="pikat-pilihan">
+		<legend><?php esc_html_e( 'Dugaan penyebab', 'pikat-pinjam-alat' ); ?></legend>
+		<?php foreach ( Kasus\PENYEBAB as $kode ) : ?>
+		<label class="pikat-centang"><input type="radio" name="penyebab" value="<?php echo esc_attr( $kode ); ?>" <?php checked( $isian['penyebab'] ?? '', $kode ); ?>> <?php echo esc_html( Kasus\nama_penyebab( $kode ) ); ?></label>
+		<?php endforeach; ?>
+	</fieldset>
 	<?php
 }
 

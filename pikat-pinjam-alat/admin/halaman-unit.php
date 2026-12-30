@@ -62,11 +62,6 @@ function tampilkan_unit( int $id ): void {
 			} elseif ( (int) $unit->tempat_sekarang_id !== (int) $unit->tempat_asal_id ) {
 				form_sudah_pulang( $unit, 'barang' );
 			}
-			if ( null === $unit->pinjaman_id && 'rusak' === $unit->kondisi ) {
-				buka_form( 'pikat_diperbaiki', array( 'id' => $id ) );
-				printf( '<button type="submit" class="pikat-tombol pikat-utama">%s</button>', esc_html__( 'Sudah diperbaiki', 'pikat-pinjam-alat' ) );
-				tutup_form();
-			}
 			tombol( alamat( 'barang', array( 'tampil' => 'ubah', 'id' => $id ) ), __( 'Ubah unit', 'pikat-pinjam-alat' ) );
 			if ( null === $unit->pinjaman_id ) {
 				tombol( alamat( 'barang', array( 'tampil' => 'arsipkan', 'id' => $id ) ), __( 'Arsipkan', 'pikat-pinjam-alat' ) );

@@ -10,6 +10,7 @@ namespace Pikat\Penerimaan;
 
 use Pikat\Database;
 use Pikat\Gagal;
+use Pikat\Kasus;
 use Pikat\Penahanan;
 use Pikat\Pinjaman;
 use Pikat\TambahWaktu;
@@ -215,16 +216,24 @@ function kurangi_milik_unit( int $unit_id, string $nama, int $jumlah ): bool {
 	return false;
 }
 
-/** Hanya di sini unit bisa menjadi tersedia lagi setelah dipinjam. */
-function periksa( int $pinjaman_id, string $hasil ): void {
+/**
+ * Hanya di sini unit bisa menjadi tersedia lagi setelah dipinjam.
+ *
+ * @param array $isian Kerusakan dan penyebabnya, wajib kalau hasilnya rusak (M-1).
+ * @return int ID kasus yang dibuka, atau 0 kalau layak.
+ */
+function periksa( int $pinjaman_id, string $hasil, array $isian = array() ): int {
 	if ( ! in_array( $hasil, array( 'layak', 'rusak' ), true ) ) {
 		throw new Gagal( __( 'Pilih hasil pemeriksaan: Layak atau Rusak.', 'pikat-pinjam-alat' ) );
 	}
 
-	Pinjaman\urus(
+	// Isian kerusakan yang tertinggal saat petugas berganti ke Layak tidak dipakai.
+	$kerusakan = 'rusak' === $hasil ? Kasus\periksa_isian( $isian ) : null;
+
+	return Pinjaman\urus(
 		$pinjaman_id,
 		'diterima',
-		static function ( object $pinjaman ) use ( $hasil ): void {
+		static function ( object $pinjaman ) use ( $hasil, $kerusakan ): int {
 			$belum = belum_beres( Pinjaman\kelengkapan( (int) $pinjaman->id ) );
 			if ( $belum ) {
 				/* translators: 1: nomor unit, 2: daftar kelengkapan yang belum beres. */
@@ -241,10 +250,8 @@ function periksa( int $pinjaman_id, string $hasil ): void {
 					'hasil_periksa'  => $hasil,
 				)
 			);
-			if ( 'rusak' === $hasil ) {
-				Database\perbarui( 'unit', array( 'kondisi' => 'rusak' ), array( 'id' => $pinjaman->unit_id ) );
-			}
 			Database\catat( 'periksa', 'pinjaman', (int) $pinjaman->id, array( 'hasil' => $hasil ) );
+			return null === $kerusakan ? 0 : Kasus\tulis_baru( (int) $pinjaman->unit_id, $pinjaman->nomor, $kerusakan, (int) $pinjaman->id );
 		}
 	);
 }
