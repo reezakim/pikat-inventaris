@@ -31,7 +31,7 @@ services:
       WORDPRESS_DEBUG: 1
     volumes:
       - wp:/var/www/html
-      - ./pikat-pinjam-alat:/var/www/html/wp-content/plugins/pikat-pinjam-alat
+      - ./pikat-inventaris:/var/www/html/wp-content/plugins/pikat-inventaris
       # Mengarahkan semua email ke mailpit. Hanya untuk pengembangan, tidak ikut dirilis.
       - ./dev:/var/www/html/wp-content/mu-plugins:ro
 
@@ -55,7 +55,7 @@ services:
       WORDPRESS_DB_PASSWORD: lokal-saja
     volumes:
       - wp:/var/www/html
-      - ./pikat-pinjam-alat:/var/www/html/wp-content/plugins/pikat-pinjam-alat
+      - ./pikat-inventaris:/var/www/html/wp-content/plugins/pikat-inventaris
       # Mengarahkan semua email ke mailpit. Hanya untuk pengembangan, tidak ikut dirilis.
       - ./dev:/var/www/html/wp-content/mu-plugins:ro
 
