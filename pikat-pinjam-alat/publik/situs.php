@@ -17,7 +17,7 @@ require_once __DIR__ . '/pantau.php';
 require_once __DIR__ . '/daftar.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
-const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status' );
+const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal' );
 
 /** @return array<string, array{judul: string, izin: ?string, isi: callable, angka?: callable}> Izin null berarti terbuka tanpa login. */
 function daftar_bagian(): array {
@@ -32,6 +32,12 @@ function daftar_bagian(): array {
 			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
 			'izin'  => 'pikat_kelola',
 			'isi'   => 'Pikat\\Admin\\halaman_unit',
+		),
+		'stok'     => array(
+			'judul' => __( 'Stok', 'pikat-pinjam-alat' ),
+			'izin'  => 'pikat_kelola',
+			'isi'   => 'Pikat\\Admin\\halaman_stok',
+			'angka' => 'Pikat\\Stok\\jumlah_menipis',
 		),
 		'peminjam' => array(
 			'judul' => __( 'Peminjam', 'pikat-pinjam-alat' ),

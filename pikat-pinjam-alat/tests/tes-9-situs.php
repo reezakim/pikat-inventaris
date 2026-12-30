@@ -13,7 +13,7 @@ use Pikat\Publik;
 
 defined( 'ABSPATH' ) || exit;
 
-const SEMUA_BAGIAN = array( 'meja', 'barang', 'peminjam', 'tempat' );
+const SEMUA_BAGIAN = array( 'meja', 'barang', 'stok', 'peminjam', 'tempat' );
 
 /** Menjalankan $kerja sebagai orang lain. 0 berarti belum login. */
 function sebagai( string $role, callable $kerja ): mixed {

@@ -11,6 +11,7 @@ use Pikat\Gagal;
 use Pikat\Kategori;
 use Pikat\Pengaturan;
 use Pikat\Status;
+use Pikat\Stok;
 use Pikat\Teks;
 use Pikat\Unit;
 
@@ -18,6 +19,9 @@ defined( 'ABSPATH' ) || exit;
 
 /** Siapa yang boleh mengajukan (J-1). Yang pertama adalah bawaannya. */
 const IZIN = array( 'tidak', 'khusus', 'semua' );
+
+/** Alat yang kembali, atau barang habis pakai yang dihitung stoknya. */
+const CARA_CATAT = array( 'unit', 'jumlah' );
 
 const MAKS_PER_ORANG = 9999;
 
@@ -48,6 +52,15 @@ function daftar( bool $arsip = false, string $cari = '' ): array {
 			$pola
 		)
 	);
+}
+
+function habis_pakai( object $jenis ): bool {
+	return 'jumlah' === $jenis->cara_catat;
+}
+
+/** Yang boleh punya unit. */
+function daftar_alat(): array {
+	return array_filter( daftar(), static fn( $j ) => ! habis_pakai( $j ) );
 }
 
 function kelengkapan( int $jenis_id ): array {
@@ -83,8 +96,11 @@ function batas_orang( object $jenis ): int {
 /**
  * Status tidak disimpan (A-4), jadi dihitung dari semua unit sekali ambil.
  *
- * @return array<int, array{tersedia: int, unit: int, kembali: ?string}> ID jenis => jumlahnya, dan
- *         tenggat terdekat yang belum lewat (J-4).
+ * Barang habis pakai tidak punya unit, jadi isinya dari Stok\hitungan(). Yang membaca hasil
+ * ini harus melihat satuannya dulu.
+ *
+ * @return array<int, array> Alat: tersedia, unit, dan kembali, yaitu tenggat terdekat yang belum
+ *         lewat (J-4). Habis pakai: lihat Stok\hitungan().
  */
 function hitungan(): array {
 	$hasil = array();
@@ -103,20 +119,23 @@ function hitungan(): array {
 			$hasil[ $id ]['kembali'] = $unit->tenggat;
 		}
 	}
-	return $hasil;
+	return $hasil + Stok\hitungan();
 }
 
 /**
  * @param int         $id         0 untuk jenis baru.
- * @param array       $isian      nama, kategori_id, merek, spesifikasi, izin, maks_per_orang, kelengkapan.
- *                                Untuk jenis baru boleh ditambah unit: nomor, tempat_asal_id, jumlah.
+ * @param array       $isian      nama, kategori_id, merek, spesifikasi, izin, maks_per_orang, kelengkapan,
+ *                                cara_catat, dan satuan. Untuk jenis baru boleh ditambah unit: nomor,
+ *                                tempat_asal_id, jumlah. Atau stok: tempat_id, jumlah, batas.
  * @param string|null $foto       Letak foto yang baru diunggah.
  * @param bool        $hapus_foto Kosongkan fotonya. Diabaikan kalau ada foto baru.
  * @return int ID jenis.
  */
 function simpan( int $id, array $isian, ?string $foto = null, bool $hapus_foto = false ): int {
-	$data   = periksa_isian( $isian );
-	$barang = Unit\periksa_kelengkapan( $isian['kelengkapan'] );
+	$data   = periksa_isian( $isian ) + cara_catat( $id, $isian );
+	// Yang habis pakai tidak kembali, jadi tidak ada kelengkapan yang perlu dicek.
+	$barang = 'jumlah' === $data['cara_catat'] ? array() : Unit\periksa_kelengkapan( $isian['kelengkapan'] );
+	$stok   = 0 === $id ? $isian['stok'] ?? null : null;
 	$unit   = 0 === $id && isset( $isian['unit'] )
 		? Unit\siapkan_banyak( $isian['unit'] + array( 'jenis_id' => 0, 'catatan' => '', 'kelengkapan' => $isian['kelengkapan'] ), $isian['unit']['jumlah'] )
 		: null;
@@ -128,11 +147,15 @@ function simpan( int $id, array $isian, ?string $foto = null, bool $hapus_foto =
 
 	try {
 		list( $id, $foto_lama ) = Database\transaksi(
-			static function () use ( $id, $data, $barang, $unit ): array {
+			static function () use ( $id, $data, $barang, $unit, $stok ): array {
 				$hasil = tulis( $id, $data, $barang );
 				if ( $unit ) {
 					$unit['data']['jenis_id'] = $hasil[0];
 					Unit\tulis_banyak( $unit );
+				}
+				if ( $stok ) {
+					$stok_id = Stok\tulis_masuk( $hasil[0], $stok['tempat_id'], Stok\pastikan_jumlah( $stok['jumlah'] ), __( 'Stok awal', 'pikat-pinjam-alat' ) );
+					Database\perbarui( 'stok', array( 'batas_menipis' => Stok\pastikan_jumlah( $stok['batas'], '', 0 ) ), array( 'id' => $stok_id ) );
 				}
 				return $hasil;
 			}
@@ -165,6 +188,10 @@ function tulis( int $id, array $data, array $barang ): array {
 		if ( null !== $lama->diarsipkan_pada ) {
 			throw new Gagal( __( 'Jenis yang diarsipkan tidak bisa diubah.', 'pikat-pinjam-alat' ) );
 		}
+		if ( $lama->cara_catat !== $data['cara_catat'] && sudah_dipakai( $id ) ) {
+			/* translators: %s: nama jenis. */
+			throw new Gagal( sprintf( __( 'Cara mencatat %s tidak bisa diganti, karena sudah ada unit, stok, atau pengajuannya.', 'pikat-pinjam-alat' ), $lama->nama ) );
+		}
 		Database\perbarui( 'jenis', $data, array( 'id' => $id ), $ganda );
 		if ( $lama->nama !== $data['nama'] ) {
 			// Nama unit adalah salinan nama jenisnya (K-1). Unit yang diarsipkan ikut, supaya riwayatnya tetap cocok.
@@ -174,6 +201,17 @@ function tulis( int $id, array $data, array $barang ): array {
 	}
 	Unit\samakan_kelengkapan( 'kelengkapan_jenis', array( 'jenis_id' => $id ), kelengkapan( $id ), $barang );
 	return array( $id, $lama && $lama->foto_id ? (int) $lama->foto_id : null );
+}
+
+/** Setelah ada catatannya, mengganti cara catat akan membuat catatan lama salah terbaca (S-13). */
+function sudah_dipakai( int $id ): bool {
+	global $wpdb;
+	foreach ( array( 'unit', 'stok', 'pengajuan_isi' ) as $tabel ) {
+		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE jenis_id = %d LIMIT 1', Database\tabel( $tabel ), $id ) ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /** Tidak pernah dihapus, karena unit dan riwayatnya menunjuk ke sini (K-6). */
@@ -191,10 +229,26 @@ function arsipkan( int $id ): void {
 				/* translators: 1: nama jenis, 2: jumlah unit. */
 				throw new Gagal( sprintf( __( '%1$s masih punya %2$d unit aktif. Arsipkan dulu unitnya.', 'pikat-pinjam-alat' ), $jenis->nama, $aktif ) );
 			}
+			if ( habis_pakai( $jenis ) ) {
+				pastikan_stok_selesai( $jenis );
+			}
 			Database\perbarui( 'jenis', array( 'diarsipkan_pada' => current_time( 'mysql', true ) ), array( 'id' => $id ) );
 			Database\catat( 'arsipkan', 'jenis', $id );
 		}
 	);
+}
+
+/** Dipanggil setelah jenisnya terkunci (S-14). */
+function pastikan_stok_selesai( object $jenis ): void {
+	$stok = Stok\hitungan( array( (int) $jenis->id ), true )[ (int) $jenis->id ];
+	if ( $stok['saldo'] ) {
+		/* translators: 1: nama jenis, 2: jumlah beserta satuannya. */
+		throw new Gagal( sprintf( __( '%1$s masih punya stok %2$s. Keluarkan atau koreksi dulu sampai 0.', 'pikat-pinjam-alat' ), $jenis->nama, Teks\jumlah( $stok['saldo'], $jenis->satuan ) ) );
+	}
+	if ( $stok['dijanjikan'] ) {
+		/* translators: 1: jumlah beserta satuannya, 2: nama jenis. */
+		throw new Gagal( sprintf( __( '%1$s %2$s sudah disetujui tapi belum diambil. Selesaikan dulu pengajuannya.', 'pikat-pinjam-alat' ), Teks\jumlah( $stok['dijanjikan'], $jenis->satuan ), $jenis->nama ) );
+	}
 }
 
 function kunci( int $id ): object {
@@ -209,6 +263,33 @@ function kunci_aktif( int $id ): object {
 		throw new Gagal( $pesan );
 	}
 	return $jenis;
+}
+
+/** Dicek di sini, bukan hanya di pilihannya, karena ID jenisnya datang dari form. */
+function kunci_untuk_unit( int $id ): object {
+	$jenis = kunci_aktif( $id );
+	if ( habis_pakai( $jenis ) ) {
+		/* translators: %s: nama jenis. */
+		throw new Gagal( sprintf( __( '%s barang habis pakai, jadi tidak punya unit. Tambah stoknya di menu Stok.', 'pikat-pinjam-alat' ), $jenis->nama ) );
+	}
+	return $jenis;
+}
+
+/**
+ * Isian yang tidak menyebut cara catatnya tidak mengubahnya.
+ *
+ * @return array{cara_catat: string, satuan: ?string}
+ */
+function cara_catat( int $id, array $isian ): array {
+	$lama = $id && ! isset( $isian['cara_catat'], $isian['satuan'] ) ? ambil( $id ) : null;
+	$cara = $isian['cara_catat'] ?? $lama->cara_catat ?? CARA_CATAT[0];
+	if ( ! in_array( $cara, CARA_CATAT, true ) ) {
+		throw new Gagal( __( 'Pilih cara mencatat barangnya.', 'pikat-pinjam-alat' ) );
+	}
+	return array(
+		'cara_catat' => $cara,
+		'satuan'     => 'jumlah' === $cara ? Teks\wajib( $isian['satuan'] ?? (string) ( $lama->satuan ?? '' ), __( 'Satuan', 'pikat-pinjam-alat' ), 30 ) : null,
+	);
 }
 
 function periksa_isian( array $isian ): array {

@@ -23,26 +23,6 @@ function pendaftar( array $ganti = array() ): array {
 	return array( $akun, (int) Pendaftaran\milik( $akun )->id );
 }
 
-/** Kiriman form petugas, dengan hak akses Petugas PIKAT saja. */
-function petugas_kirim( string $aksi, array $kiriman ): array {
-	return sebagai( 'pikat_petugas', fn() => kirim_form( $aksi, $kiriman ) );
-}
-
-function petugas_buka( array $alamat ): string {
-	return sebagai( 'pikat_petugas', fn() => buka_situs( array( 'bagian' => 'peminjam' ) + $alamat ) );
-}
-
-/** Menggagalkan pencatatan log, yaitu langkah terakhir di setiap transaksi. */
-function dengan_log_rusak( callable $kerja ): void {
-	$rusak = static fn( string $kueri ) => str_contains( $kueri, 'INSERT INTO `' . Database\tabel( 'log' ) . '`' ) ? 'BUKAN SQL' : $kueri;
-	add_filter( 'query', $rusak );
-	try {
-		$kerja();
-	} finally {
-		remove_filter( 'query', $rusak );
-	}
-}
-
 tes( 'P-7 diterima sebagai orang baru: golongan Anggota, emailnya terpasang, lalu bisa mengajukan', function () {
 	dengan_akun( function () {
 		nyalakan_pendaftaran();

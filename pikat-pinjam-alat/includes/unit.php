@@ -120,7 +120,7 @@ function siapkan_banyak( array $isian, int $jumlah ): array {
  */
 function tulis_banyak( array $siap ): array {
 	$data  = $siap['data'];
-	$jenis = Jenis\kunci_aktif( $data['jenis_id'] );
+	$jenis = Jenis\kunci_untuk_unit( $data['jenis_id'] );
 	pastikan_tempat_asal( $data['tempat_asal_id'] );
 	pastikan_nomor_bebas( $siap['nomor'] );
 	$data['nama']               = $jenis->nama;
@@ -191,7 +191,7 @@ function ubah( int $id, array $isian, ?string $sidik = null ): void {
 	Database\transaksi(
 		static function () use ( $id, $data, $barang, $sidik ): void {
 			// Jenis selalu lebih dulu dari unit, supaya dua petugas tidak saling menunggu tanpa akhir.
-			$data['nama'] = Jenis\kunci_aktif( $data['jenis_id'] )->nama;
+			$data['nama'] = Jenis\kunci_untuk_unit( $data['jenis_id'] )->nama;
 			$unit         = kunci( $id );
 			if ( null !== $unit->diarsipkan_pada ) {
 				throw new Gagal( __( 'Unit yang diarsipkan tidak bisa diubah.', 'pikat-pinjam-alat' ) );

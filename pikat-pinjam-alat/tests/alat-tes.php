@@ -19,6 +19,8 @@ final class Hasil {
 	public static string $terakhir = 'belum ada';
 	public static bool $selesai    = false;
 	public static bool $lewati     = false;
+	/** Dibedakan per bagian, supaya dua bagian bisa berjalan bersamaan tanpa berebut tabel. */
+	public static string $awalan   = 'tes_';
 }
 
 /** Dilempar pengganti wp_die(), supaya penolakan bisa diperiksa. */
@@ -85,7 +87,7 @@ function siapkan(): void {
 	global $wpdb;
 	Opsi::alihkan();
 	add_filter( 'pre_wp_mail', array( Surat::class, 'tangkap' ), 1, 2 );
-	$wpdb->prefix = 'tes_';
+	$wpdb->prefix = Hasil::$awalan;
 	$wpdb->suppress_errors( true );
 	hapus_tabel_tes();
 	Database\buat_tabel();
@@ -94,7 +96,7 @@ function siapkan(): void {
 
 function bereskan( string $prefix_asli ): void {
 	global $wpdb;
-	if ( 'tes_' !== $wpdb->prefix ) {
+	if ( Hasil::$awalan !== $wpdb->prefix ) {
 		return;
 	}
 	hapus_tabel_tes();
@@ -107,7 +109,7 @@ function bereskan( string $prefix_asli ): void {
 function hapus_tabel_tes(): void {
 	global $wpdb;
 	$wpdb->query( 'ROLLBACK' );
-	$pola = $wpdb->esc_like( 'tes_pikat_' ) . '%';
+	$pola = $wpdb->esc_like( Hasil::$awalan . 'pikat_' ) . '%';
 	foreach ( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $pola ) ) as $tabel ) {
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $tabel ) );
 	}
@@ -119,7 +121,7 @@ function hapus_tabel_tes(): void {
  */
 function kosongkan_tabel(): void {
 	global $wpdb;
-	foreach ( $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( 'tes_pikat_' ) . '%' ) ) as $tabel ) {
+	foreach ( $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( Hasil::$awalan . 'pikat_' ) . '%' ) ) as $tabel ) {
 		if ( '1' !== (string) $tabel->Auto_increment ) {
 			$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $tabel->Name ) );
 		}
@@ -213,7 +215,7 @@ function dengan_media( callable $kerja ): void {
 	try {
 		wp_mkdir_p( $folder );
 		foreach ( array( 'posts', 'postmeta', 'comments', 'commentmeta', 'term_relationships' ) as $nama ) {
-			$tiruan = 'tes_' . 'pikat_media_' . $nama;
+			$tiruan = Hasil::$awalan . 'pikat_media_' . $nama;
 			$wpdb->query( $wpdb->prepare( 'CREATE TABLE IF NOT EXISTS %i LIKE %i', $tiruan, $wpdb->$nama ) );
 			$asli[ $nama ] = $wpdb->$nama;
 			$wpdb->$nama   = $tiruan;
@@ -253,7 +255,7 @@ function dengan_akun( callable $kerja, bool $email_sampai = true ): void {
 	};
 	try {
 		foreach ( $asli as $nama => $tabel ) {
-			$tiruan = 'tes_' . 'pikat_akun_' . $nama;
+			$tiruan = Hasil::$awalan . 'pikat_akun_' . $nama;
 			$wpdb->query( $wpdb->prepare( 'CREATE TABLE IF NOT EXISTS %i LIKE %i', $tiruan, $tabel ) );
 			// Akun yang menjalankan tes ikut disalin, supaya hak aksesnya tetap terbaca.
 			$wpdb->query( $wpdb->prepare( 'INSERT INTO %i SELECT * FROM %i WHERE %i = %d', $tiruan, $tabel, 'users' === $nama ? 'ID' : 'user_id', get_current_user_id() ) );
@@ -400,4 +402,24 @@ function isian_pengaturan( array $ganti = array() ): array {
 		array_merge( array( 'batas_per_jenis' => '5', 'tahan_tanggungan' => '1', 'sanksi_jam' => '0', 'kirim_email' => '1', 'ingatkan_jam' => '24' ), $ganti ),
 		static fn( $n ) => null !== $n
 	);
+}
+
+/** Kiriman form petugas, dengan hak akses Petugas PIKAT saja. */
+function petugas_kirim( string $aksi, array $kiriman ): array {
+	return sebagai( 'pikat_petugas', fn() => kirim_form( $aksi, $kiriman ) );
+}
+
+function petugas_buka( array $alamat ): string {
+	return sebagai( 'pikat_petugas', fn() => buka_situs( $alamat + array( 'bagian' => 'peminjam' ) ) );
+}
+
+/** Menggagalkan pencatatan log, yaitu langkah terakhir di setiap transaksi. */
+function dengan_log_rusak( callable $kerja ): void {
+	$rusak = static fn( string $kueri ) => str_contains( $kueri, 'INSERT INTO `' . Database\tabel( 'log' ) . '`' ) ? 'BUKAN SQL' : $kueri;
+	add_filter( 'query', $rusak );
+	try {
+		$kerja();
+	} finally {
+		remove_filter( 'query', $rusak );
+	}
 }

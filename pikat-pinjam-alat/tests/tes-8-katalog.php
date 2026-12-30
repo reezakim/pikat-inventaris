@@ -310,7 +310,6 @@ tes( 'Halaman jenis menampilkan semua unit, dan alamat unit lama tetap jalan', f
 		}
 		sama( false, str_contains( $html, '<script>alert' ), wp_json_encode( $alamat ) );
 		sama( true, str_contains( $html, '&lt;script&gt;alert(1)' ), wp_json_encode( $alamat ) );
-		sama( false, str_contains( $html, 'cara_catat' ), 'stok baru ada di Paket E' );
 	}
 	$html = isi_halaman( fn() => Admin\tampilkan_jenis( $jenis ) );
 	sama( array( true, true ), array( str_contains( $html, '>Satu<' ), str_contains( $html, '>Dua<' ) ) );

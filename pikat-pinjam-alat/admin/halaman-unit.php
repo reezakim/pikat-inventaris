@@ -130,7 +130,7 @@ function tampilkan_form_unit( int $id, int $dari = 0, int $jenis_id = 0 ): void 
 
 	$isian = isian_lama( 'pikat_simpan_unit' );
 	$jenis = Jenis\ambil( (int) ( $isian['jenis_id'] ?? $sumber->jenis_id ?? $jenis_id ) );
-	if ( ! $id && ( ! $jenis || null !== $jenis->diarsipkan_pada ) ) {
+	if ( ! $id && ( ! $jenis || null !== $jenis->diarsipkan_pada || Jenis\habis_pakai( $jenis ) ) ) {
 		tampilkan_pilih_jenis();
 		return;
 	}
@@ -214,7 +214,7 @@ function tampilkan_pilih_jenis(): void {
 	<div class="pikat-halaman">
 		<h1><?php esc_html_e( 'Tambah unit', 'pikat-pinjam-alat' ); ?></h1>
 		<?php tampilkan_pesan(); ?>
-		<?php if ( Jenis\daftar() ) : ?>
+		<?php if ( Jenis\daftar_alat() ) : ?>
 		<?php buka_form_cari( 'barang', array( 'tampil' => 'tambah' ), '' ); ?>
 			<p><label for="pikat-jenis_id"><?php esc_html_e( 'Barangnya apa?', 'pikat-pinjam-alat' ); ?></label></p>
 			<p><?php pilihan_jenis( 0 ); ?></p>
@@ -232,7 +232,7 @@ function tampilkan_pilih_jenis(): void {
 function pilihan_jenis( int $terpilih ): void {
 	echo '<select name="jenis_id" id="pikat-jenis_id" required>';
 	printf( '<option value="">%s</option>', esc_html__( 'Pilih barang', 'pikat-pinjam-alat' ) );
-	foreach ( Jenis\daftar() as $jenis ) {
+	foreach ( Jenis\daftar_alat() as $jenis ) {
 		printf( '<option value="%d" %s>%s</option>', (int) $jenis->id, selected( (int) $jenis->id, $terpilih, false ), esc_html( $jenis->nama ) );
 	}
 	echo '</select>';

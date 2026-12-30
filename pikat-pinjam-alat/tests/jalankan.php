@@ -6,7 +6,11 @@
  * Tambahkan potongan nama berkas untuk menjalankan sebagian, misalnya "e1 p2". Berkas lain
  * tetap dimuat tanpa dijalankan, karena alat bantunya dipakai bersama.
  *
- * Tes memakai tabel berawalan tes_pikat_, jadi data asli tidak tersentuh.
+ * "1/2" dan "2/2" menjalankan separuh berkasnya. Tabel dan kuncinya terpisah, jadi keduanya
+ * boleh berjalan bersamaan.
+ *
+ * Tes memakai tabel berawalan tes_pikat_ (atau tes1_pikat_ untuk bagian pertama), jadi
+ * data asli tidak tersentuh.
  */
 
 namespace Pikat\Tes;
@@ -23,8 +27,16 @@ require_once dirname( __DIR__ ) . '/publik/aksi.php';
 require_once dirname( __DIR__ ) . '/publik/situs.php';
 require_once __DIR__ . '/alat-tes.php';
 
+$potongan = $args ?? array();
+$bagian   = array( 1, 1 );
+if ( $potongan && preg_match( '#^([1-9])/([1-9])$#', $potongan[0], $cocok ) && $cocok[1] <= $cocok[2] ) {
+	$bagian        = array( (int) $cocok[1], (int) $cocok[2] );
+	Hasil::$awalan = 'tes' . $bagian[0] . '_';
+	array_shift( $potongan );
+}
+
 $prefix_asli = $GLOBALS['wpdb']->prefix;
-if ( 'tes_' === $prefix_asli ) {
+if ( preg_match( '/^tes\d?_/', $prefix_asli ) ) {
 	\WP_CLI::error( 'Situs ini sendiri memakai prefix tes_. Tes dibatalkan supaya datanya aman.' );
 }
 
@@ -32,8 +44,9 @@ if ( 'tes_' === $prefix_asli ) {
 register_shutdown_function( __NAMESPACE__ . '\\saat_berhenti', $prefix_asli );
 
 siapkan();
-foreach ( glob( __DIR__ . '/tes-*.php' ) as $berkas ) {
-	Hasil::$lewati = isset( $args ) && $args && ! array_filter( $args, static fn( $potongan ) => str_contains( basename( $berkas ), $potongan ) );
+foreach ( glob( __DIR__ . '/tes-*.php' ) as $urutan => $berkas ) {
+	Hasil::$lewati = $urutan % $bagian[1] !== $bagian[0] - 1
+		|| ( $potongan && ! array_filter( $potongan, static fn( $satu ) => str_contains( basename( $berkas ), $satu ) ) );
 	require $berkas;
 }
 bereskan( $prefix_asli );

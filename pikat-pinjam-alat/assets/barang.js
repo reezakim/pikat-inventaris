@@ -83,3 +83,39 @@
 	window.addEventListener( 'pageshow', perbarui );
 	perbarui();
 } )();
+
+/**
+ * Hanya menampilkan isian milik cara catat yang dipilih. Yang lain dinonaktifkan supaya
+ * tidak terkirim, dan isian wajib yang tersembunyi tidak menghalangi tombol simpan.
+ */
+( function () {
+	const cara = document.getElementById( 'pikat-cara-catat' );
+	if ( ! cara ) {
+		return;
+	}
+	const satuan = document.getElementById( 'pikat-satuan' );
+	const jumlah = document.getElementById( 'pikat-jumlah_unit' );
+	const simpan = document.getElementById( 'pikat-simpan' );
+
+	function perbarui() {
+		const terpilih = cara.querySelector( 'input:checked' ).value;
+		document.querySelectorAll( '[data-cara]' ).forEach( function ( bagian ) {
+			const cocok = bagian.dataset.cara === terpilih;
+			bagian.hidden = ! cocok;
+			bagian.querySelectorAll( 'input, select, textarea' ).forEach( function ( isian ) {
+				isian.disabled = ! cocok;
+			} );
+		} );
+		satuan.required = 'jumlah' === terpilih;
+		if ( 'jumlah' === terpilih ) {
+			simpan.textContent = simpan.dataset.satu;
+		} else if ( jumlah ) {
+			// Tulisan tombolnya mengikuti jumlah unit, dan yang mengurusnya bagian di atas.
+			jumlah.dispatchEvent( new Event( 'input' ) );
+		}
+	}
+
+	cara.addEventListener( 'change', perbarui );
+	window.addEventListener( 'pageshow', perbarui );
+	perbarui();
+} )();

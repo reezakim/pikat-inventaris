@@ -107,7 +107,7 @@ function pantau_semua_jenis(): void {
 				<?php gambar_jenis( $jenis ); ?>
 				<div>
 					<p><strong><a href="<?php echo esc_url( Admin\alamat( 'pantau-barang', array( 'id' => $jenis->id ) ) ); ?>"><?php echo esc_html( $jenis->nama ); ?></a></strong></p>
-					<p><?php echo esc_html( Admin\kalimat_tersedia( $hitungan[ (int) $jenis->id ] ?? null ) ); ?></p>
+					<p><?php Admin\tampilkan_tersedia( $hitungan[ (int) $jenis->id ] ?? null ); ?></p>
 				</div>
 			</li>
 			<?php
@@ -123,6 +123,14 @@ function pantau_satu_jenis( object $jenis ): void {
 	<div class="pikat-halaman">
 		<h1><?php echo esc_html( $jenis->nama ); ?></h1>
 		<p class="pikat-kembali"><a href="<?php echo esc_url( Admin\alamat( 'pantau-barang' ) ); ?>"><?php esc_html_e( 'Kembali ke daftar barang', 'pikat-pinjam-alat' ); ?></a></p>
+		<?php
+		if ( Jenis\habis_pakai( $jenis ) ) {
+			// Saldo dan tanda menipis saja. Riwayatnya menyebut nama orang.
+			Admin\tampilkan_stok_jenis( (int) $jenis->id, false );
+			echo '</div>';
+			return;
+		}
+		?>
 		<?php if ( ! $unit ) : ?>
 		<p><?php esc_html_e( 'Belum ada unit aktif.', 'pikat-pinjam-alat' ); ?></p>
 		<?php endif; ?>

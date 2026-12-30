@@ -51,3 +51,13 @@ function batasi( string $nilai, string $label, int $maksimal ): string {
 	}
 	return $nilai;
 }
+
+/**
+ * Semua jumlah barang ditulis lewat sini, di halaman maupun email: "2 Router" untuk alat,
+ * "20 meter Kabel UTP" untuk barang habis pakai.
+ *
+ * @param string|null $satuan Kosong berarti dihitung per unit.
+ */
+function jumlah( int $jumlah, ?string $satuan = null, string $nama = '' ): string {
+	return implode( ' ', array_filter( array( number_format( $jumlah, 0, ',', '.' ), $satuan, $nama ), static fn( $t ) => null !== $t && '' !== $t ) );
+}

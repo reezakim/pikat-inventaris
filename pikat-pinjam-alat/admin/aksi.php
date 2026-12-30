@@ -23,6 +23,7 @@ use Pikat\Pengaturan;
 use Pikat\Pinjaman;
 use Pikat\Status;
 use Pikat\TambahWaktu;
+use Pikat\Stok;
 use Pikat\Teks;
 use Pikat\Tempat;
 use Pikat\TindakLanjut;
@@ -44,6 +45,10 @@ function daftar_aksi(): array {
 		'pikat_hapus_kategori'     => __NAMESPACE__ . '\\tangani_hapus_kategori',
 		'pikat_simpan_jenis'       => __NAMESPACE__ . '\\tangani_simpan_jenis',
 		'pikat_arsipkan_jenis'     => __NAMESPACE__ . '\\tangani_arsipkan_jenis',
+		'pikat_stok_masuk'         => __NAMESPACE__ . '\\tangani_stok_masuk',
+		'pikat_stok_keluar'        => __NAMESPACE__ . '\\tangani_stok_keluar',
+		'pikat_stok_koreksi'       => __NAMESPACE__ . '\\tangani_stok_koreksi',
+		'pikat_stok_batas'         => __NAMESPACE__ . '\\tangani_stok_batas',
 		'pikat_simpan_unit'        => __NAMESPACE__ . '\\tangani_simpan_unit',
 		'pikat_arsipkan'           => __NAMESPACE__ . '\\tangani_arsipkan',
 		'pikat_sudah_pulang'       => __NAMESPACE__ . '\\tangani_sudah_pulang',
@@ -374,15 +379,31 @@ function tangani_simpan_jenis(): void {
 		'jumlah_unit'    => kiriman_angka( 'jumlah_unit' ),
 		'nomor'          => kiriman_teks( 'nomor' ),
 		'tempat_asal_id' => kiriman_angka( 'tempat_asal_id' ),
+		'satuan'         => kiriman_teks( 'satuan' ),
+		'stok_awal'      => kiriman_teks( 'stok_awal' ),
+		'tempat_stok_id' => kiriman_teks( 'tempat_stok_id' ),
+		'batas_menipis'  => kiriman_teks( 'batas_menipis' ),
 		'foto_dipilih'   => array( UPLOAD_ERR_NO_FILE, UPLOAD_ERR_NO_FILE ) !== array( kode_unggahan( 'foto_kamera' ), kode_unggahan( 'foto' ) ),
 	);
-	$unit  = $id ? 0 : $isian['jumlah_unit'];
+	if ( '' !== kiriman_teks( 'cara_catat' ) ) {
+		$isian['cara_catat'] = kiriman_teks( 'cara_catat' );
+	}
+	// Tanpa JavaScript semua isian tampil dan terkirim, jadi yang dibaca hanya milik pilihannya.
+	$habis = 'jumlah' === ( $isian['cara_catat'] ?? '' );
+	$unit  = $id || $habis ? 0 : $isian['jumlah_unit'];
 	$baru  = 0;
 
 	selesaikan(
 		'pikat_simpan_jenis',
-		static function () use ( $id, $isian, $hapus, $unit, &$baru ): string {
+		static function () use ( $id, $isian, $hapus, $unit, $habis, &$baru ): string {
 			$data = $isian;
+			if ( ! $id && $habis && '' !== $isian['stok_awal'] ) {
+				$data['stok'] = array(
+					'tempat_id' => angka( $isian['tempat_stok_id'] ),
+					'jumlah'    => Stok\jumlah_sah( $isian['stok_awal'], __( 'Stok awal', 'pikat-pinjam-alat' ) ),
+					'batas'     => '' === $isian['batas_menipis'] ? 0 : Stok\jumlah_sah( $isian['batas_menipis'], __( 'Batas menipis', 'pikat-pinjam-alat' ), 0 ),
+				);
+			}
 			if ( $unit ) {
 				$data['unit'] = array(
 					'nomor'          => $isian['nomor'],
@@ -402,6 +423,101 @@ function tangani_simpan_jenis(): void {
 			return alamat_jenis( $baru );
 		},
 		$id ? alamat_jenis( $id, 'ubah-jenis' ) : alamat( 'barang', array( 'tampil' => 'tambah-jenis' ) ),
+		$isian
+	);
+}
+
+function tangani_stok_masuk(): void {
+	pastikan_boleh( 'pikat_stok_masuk' );
+	$dari  = kiriman_angka( 'id' );
+	$isian = array(
+		'jenis_id'  => kiriman_angka( 'jenis_id' ),
+		'tempat_id' => kiriman_angka( 'tempat_id' ),
+		'jumlah'    => kiriman_teks( 'jumlah' ),
+		'alasan'    => kiriman_teks( 'alasan' ),
+	);
+	$id    = 0;
+
+	selesaikan(
+		'pikat_stok_masuk',
+		static function () use ( $isian, &$id ): string {
+			$id = Stok\masuk( $isian['jenis_id'], $isian['tempat_id'], Stok\jumlah_sah( $isian['jumlah'] ), $isian['alasan'] );
+			return pesan_saldo( $id );
+		},
+		static function () use ( &$id ): string {
+			return alamat_stok( $id );
+		},
+		$dari ? alamat_stok( $dari, 'tambah' ) : alamat( 'stok', array( 'tampil' => 'tambah' ) ),
+		$isian
+	);
+}
+
+function pesan_saldo( int $stok_id ): string {
+	$stok = Stok\ambil( $stok_id );
+	/* translators: 1: barang dan tempatnya, 2: jumlah beserta satuannya. */
+	return sprintf( __( 'Tersimpan. %1$s sekarang %2$s.', 'pikat-pinjam-alat' ), judul_stok( $stok ), Teks\jumlah( (int) $stok->jumlah, $stok->satuan ) );
+}
+
+function tangani_stok_keluar(): void {
+	pastikan_boleh( 'pikat_stok_keluar' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array(
+		'jumlah'      => kiriman_teks( 'jumlah' ),
+		'untuk'       => kiriman_teks( 'untuk' ),
+		'peminjam_id' => kiriman_angka( 'peminjam_id' ),
+		'alasan'      => kiriman_teks( 'alasan' ),
+	);
+
+	selesaikan(
+		'pikat_stok_keluar',
+		static function () use ( $id, $isian ): string {
+			$jumlah = Stok\jumlah_sah( $isian['jumlah'] );
+			if ( ! in_array( $isian['untuk'], array( 'lab', 'orang' ), true ) || ( 'orang' === $isian['untuk'] && ! $isian['peminjam_id'] ) ) {
+				throw new Gagal( __( 'Pilih untuk siapa barangnya: kebutuhan lab, atau seorang peminjam beserta namanya.', 'pikat-pinjam-alat' ) );
+			}
+			Stok\keluar( $id, $jumlah, $isian['alasan'], 'orang' === $isian['untuk'] ? $isian['peminjam_id'] : null );
+			return pesan_saldo( $id );
+		},
+		alamat_stok( $id ),
+		alamat_stok( $id, 'keluar' ),
+		$isian
+	);
+}
+
+function tangani_stok_koreksi(): void {
+	pastikan_boleh( 'pikat_stok_koreksi' );
+	$id      = kiriman_angka( 'id' );
+	$dilihat = kiriman_angka( 'saldo_dilihat' );
+	$isian   = array(
+		'jumlah' => kiriman_teks( 'jumlah' ),
+		'alasan' => kiriman_teks( 'alasan' ),
+	);
+
+	selesaikan(
+		'pikat_stok_koreksi',
+		static function () use ( $id, $dilihat, $isian ): string {
+			Stok\koreksi( $id, Stok\jumlah_sah( $isian['jumlah'], __( 'Hasil hitung', 'pikat-pinjam-alat' ), 0 ), $dilihat, $isian['alasan'] );
+			return pesan_saldo( $id );
+		},
+		alamat_stok( $id ),
+		alamat_stok( $id, 'koreksi' ),
+		$isian
+	);
+}
+
+function tangani_stok_batas(): void {
+	pastikan_boleh( 'pikat_stok_batas' );
+	$id    = kiriman_angka( 'id' );
+	$isian = array( 'batas' => kiriman_teks( 'batas' ) );
+
+	selesaikan(
+		'pikat_stok_batas',
+		static function () use ( $id, $isian ): string {
+			Stok\atur_batas( $id, Stok\jumlah_sah( $isian['batas'], __( 'Batas menipis', 'pikat-pinjam-alat' ), 0 ) );
+			return __( 'Batas menipis disimpan.', 'pikat-pinjam-alat' );
+		},
+		alamat_stok( $id ),
+		alamat_stok( $id ),
 		$isian
 	);
 }

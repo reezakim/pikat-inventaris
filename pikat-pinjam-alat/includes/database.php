@@ -11,7 +11,7 @@ use Pikat\Pemasangan;
 defined( 'ABSPATH' ) || exit;
 
 /** Naikkan setiap kali struktur tabel berubah. */
-const VERSI = '9';
+const VERSI = '10';
 
 /** Nomor error MySQL dan MariaDB untuk pelanggaran kunci unik. */
 const KODE_GANDA = 1062;
@@ -331,6 +331,9 @@ function struktur(): array {
   jumlah_diminta int(10) unsigned NOT NULL,
   jumlah_disetujui int(10) unsigned NULL,
   jumlah_diserahkan int(10) unsigned NOT NULL DEFAULT 0,
+  satuan varchar(30) NULL,
+  ditutup_pada datetime NULL,
+  alasan_ditutup varchar(255) NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY pengajuan_jenis (pengajuan_id,jenis_id),
   KEY jenis_id (jenis_id)
@@ -382,6 +385,30 @@ function struktur(): array {
   UNIQUE KEY user_id (user_id),
   KEY identitas (identitas),
   KEY status_dibuat (status,dibuat_pada)
+) ENGINE=InnoDB {$c};",
+		'stok'                 => "CREATE TABLE {$p}stok (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  jenis_id bigint(20) unsigned NOT NULL,
+  tempat_id bigint(20) unsigned NOT NULL,
+  jumlah int(10) unsigned NOT NULL DEFAULT 0,
+  batas_menipis int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  UNIQUE KEY jenis_tempat (jenis_id,tempat_id)
+) ENGINE=InnoDB {$c};",
+		'mutasi_stok'          => "CREATE TABLE {$p}mutasi_stok (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  stok_id bigint(20) unsigned NOT NULL,
+  arah varchar(20) NOT NULL,
+  perubahan int(11) NOT NULL,
+  sisa int(10) unsigned NOT NULL,
+  alasan varchar(255) NULL,
+  pengajuan_isi_id bigint(20) unsigned NULL,
+  peminjam_id bigint(20) unsigned NULL,
+  dibuat_pada datetime NOT NULL,
+  dibuat_oleh bigint(20) unsigned NOT NULL,
+  PRIMARY KEY  (id),
+  KEY stok_id (stok_id),
+  KEY pengajuan_isi_id (pengajuan_isi_id)
 ) ENGINE=InnoDB {$c};",
 		'log'                  => "CREATE TABLE {$p}log (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,

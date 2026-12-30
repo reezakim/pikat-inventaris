@@ -27,6 +27,7 @@ require_once __DIR__ . '/includes/kategori.php';
 require_once __DIR__ . '/includes/foto.php';
 require_once __DIR__ . '/includes/jenis.php';
 require_once __DIR__ . '/includes/unit.php';
+require_once __DIR__ . '/includes/stok.php';
 require_once __DIR__ . '/includes/peminjam.php';
 require_once __DIR__ . '/includes/pinjaman.php';
 require_once __DIR__ . '/includes/penerimaan.php';
