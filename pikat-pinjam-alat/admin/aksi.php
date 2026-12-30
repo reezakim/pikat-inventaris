@@ -17,6 +17,7 @@ use Pikat\Impor;
 use Pikat\Jenis;
 use Pikat\Kasus;
 use Pikat\Kategori;
+use Pikat\Kop;
 use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Pendaftaran;
@@ -93,6 +94,7 @@ function daftar_aksi(): array {
 		'pikat_batal_impor'        => __NAMESPACE__ . '\\tangani_batal_impor',
 		'pikat_buat_halaman'       => __NAMESPACE__ . '\\tangani_buat_halaman',
 		'pikat_simpan_pengaturan'  => __NAMESPACE__ . '\\tangani_simpan_pengaturan',
+		'pikat_simpan_kop'         => __NAMESPACE__ . '\\tangani_simpan_kop',
 		'pikat_email_percobaan'    => __NAMESPACE__ . '\\tangani_email_percobaan',
 	);
 }
@@ -327,6 +329,29 @@ function tangani_simpan_pengaturan(): void {
 		static function () use ( $isian ): string {
 			Pengaturan\simpan( $isian );
 			return __( 'Pengaturan disimpan.', 'pikat-pinjam-alat' );
+		},
+		$menu,
+		$menu,
+		$isian
+	);
+}
+
+/** Dibersihkan Kop\rapikan(), karena bentuknya sama dengan yang disimpan. */
+function tangani_simpan_kop(): void {
+	pastikan_boleh( 'pikat_simpan_kop', 'manage_options' );
+	$isian = Kop\rapikan(
+		array(
+			'baris'   => kiriman_daftar( 'baris' ),
+			'kota'    => kiriman_teks( 'kota' ),
+			'penanda' => kiriman_daftar( 'penanda' ),
+		)
+	);
+	$menu  = admin_url( 'admin.php?page=pikat' );
+	selesaikan(
+		'pikat_simpan_kop',
+		static function () use ( $isian ): string {
+			Kop\simpan( $isian );
+			return __( 'Kop dan penanda tangan disimpan.', 'pikat-pinjam-alat' );
 		},
 		$menu,
 		$menu,

@@ -1,0 +1,199 @@
+/* Lembar cetak. Hurufnya dari sistem, supaya tidak menunggu unduhan saat dicetak. */
+@page {
+	size: A4 landscape;
+	margin: 12mm 14mm 14mm;
+
+	@bottom-right {
+		content: counter(page) " / " counter(pages);
+		font: 8pt Arial, sans-serif;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+body {
+	margin: 0;
+	background: #fff;
+	color: #000;
+	font: 10pt/1.35 Arial, "Liberation Sans", sans-serif;
+	overflow-wrap: anywhere;
+}
+
+p {
+	margin: 0;
+}
+
+.pikat-kop {
+	margin-bottom: 5mm;
+	padding-bottom: 3mm;
+	border-bottom: 2px solid #000;
+	text-align: center;
+	font-size: 11pt;
+}
+
+.pikat-kop p:first-child {
+	font-size: 14pt;
+	font-weight: 700;
+}
+
+.pikat-kop-garis {
+	width: 100mm;
+	height: 7mm;
+	margin: 0 auto;
+	border-bottom: 1px dotted #000;
+}
+
+h1 {
+	margin: 0;
+	font-size: 13pt;
+	text-align: center;
+}
+
+.pikat-keterangan {
+	margin-bottom: 4mm;
+	text-align: center;
+}
+
+h2 {
+	margin: 6mm 0 2mm;
+	font-size: 11pt;
+	break-after: avoid;
+}
+
+.pikat-tabel {
+	width: 100%;
+	margin-bottom: 2mm;
+	border-collapse: collapse;
+}
+
+.pikat-tabel-sempit {
+	width: 120mm;
+}
+
+.pikat-tabel thead {
+	display: table-header-group;
+}
+
+.pikat-tabel tr {
+	break-inside: avoid;
+}
+
+.pikat-tabel th,
+.pikat-tabel td {
+	padding: 1.2mm 1.8mm;
+	border: 1px solid #000;
+	text-align: left;
+	vertical-align: top;
+}
+
+.pikat-tabel th {
+	background: #eee;
+	overflow-wrap: normal;
+}
+
+/* Tanda tangan dan nama di bawahnya selalu di lembar yang sama. */
+.pikat-ttd {
+	margin-top: 8mm;
+	break-inside: avoid;
+}
+
+.pikat-ttd-tanggal {
+	margin-bottom: 3mm;
+	text-align: right;
+}
+
+.pikat-ttd-deret {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10mm;
+}
+
+.pikat-ttd-orang {
+	flex: 0 1 75mm;
+	min-width: 0;
+	text-align: center;
+}
+
+.pikat-ttd-nama {
+	margin-top: 20mm;
+	font-weight: 700;
+}
+
+.pikat-garis {
+	display: inline-block;
+	width: 45mm;
+	max-width: 100%;
+	height: 5mm;
+	border-bottom: 1px dotted #000;
+}
+
+.pikat-alat-cetak {
+	display: none;
+}
+
+@media screen {
+	body {
+		padding: 24px;
+		font-size: 15px;
+	}
+
+	.pikat-alat-cetak {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 20px;
+		max-width: 1120px;
+		margin: 0 auto 28px;
+		padding-bottom: 16px;
+		border-bottom: 1px solid #64748b;
+	}
+
+	.pikat-alat-cetak p {
+		flex: 1 1 100%;
+	}
+
+	.pikat-alat-cetak a {
+		padding: 10px 0;
+		color: #0b6ba8;
+	}
+
+	.pikat-alat-cetak button {
+		min-height: 44px;
+		padding: 0 20px;
+		border: 0;
+		border-radius: 6px;
+		background: #0b6ba8;
+		color: #fff;
+		font: 700 15px Arial, sans-serif;
+		cursor: pointer;
+	}
+
+	.pikat-lembar {
+		max-width: 1120px;
+		margin: auto;
+	}
+
+	/* Tabelnya digeser sendiri di HP, supaya halamannya tidak ikut melebar. */
+	.pikat-gulir {
+		overflow-x: auto;
+	}
+
+	.pikat-tabel:not(.pikat-tabel-sempit) {
+		min-width: 760px;
+	}
+
+	.pikat-tabel-sempit,
+	.pikat-kop-garis {
+		max-width: 100%;
+	}
+
+	.pikat-ttd-deret {
+		flex-wrap: wrap;
+	}
+}

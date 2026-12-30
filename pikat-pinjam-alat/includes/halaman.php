@@ -78,7 +78,7 @@ function sedang_dibuka(): bool {
 
 /** Pengunjung halaman lain tidak butuh kode ini, jadi hanya dimuat di sini dan di dashboard. */
 function muat_kode_halaman(): void {
-	foreach ( array( 'bantuan', 'aksi', 'halaman-pinjaman', 'halaman-pengajuan', 'halaman-tambah-waktu', 'halaman-penerimaan', 'halaman-tindak-lanjut', 'halaman-peminjam', 'halaman-pendaftaran', 'halaman-jenis', 'halaman-kategori', 'halaman-unit', 'halaman-tempat', 'halaman-stok', 'halaman-kasus', 'halaman-laporan', 'halaman-impor', 'halaman-ekspor', 'menu' ) as $berkas ) {
+	foreach ( array( 'bantuan', 'aksi', 'halaman-pinjaman', 'halaman-pengajuan', 'halaman-tambah-waktu', 'halaman-penerimaan', 'halaman-tindak-lanjut', 'halaman-peminjam', 'halaman-pendaftaran', 'halaman-jenis', 'halaman-kategori', 'halaman-unit', 'halaman-tempat', 'halaman-stok', 'halaman-kasus', 'halaman-laporan', 'halaman-impor', 'halaman-ekspor', 'halaman-ringkasan', 'halaman-cetak', 'menu' ) as $berkas ) {
 		require_once dirname( PIKAT_FILE ) . "/admin/$berkas.php";
 	}
 	// Form peminjam juga dikirim lewat admin-post.php.
@@ -98,5 +98,6 @@ function buka(): void {
 	}
 	\Pikat\Publik\kirim_kepala();
 	\Pikat\Publik\terima_kiriman_daftar();
-	add_filter( 'template_include', static fn() => dirname( PIKAT_FILE ) . '/publik/templat.php', PHP_INT_MAX );
+	$templat = \Pikat\Publik\lembar_diminta() ? 'templat-lembar' : 'templat';
+	add_filter( 'template_include', static fn() => dirname( PIKAT_FILE ) . "/publik/$templat.php", PHP_INT_MAX );
 }

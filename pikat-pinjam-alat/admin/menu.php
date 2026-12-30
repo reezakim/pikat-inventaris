@@ -7,6 +7,7 @@ namespace Pikat\Admin;
 
 use Pikat\Halaman;
 use Pikat\Jenis;
+use Pikat\Kop;
 use Pikat\Pendaftaran;
 use Pikat\Pengaturan;
 
@@ -140,10 +141,50 @@ function tampilkan_form_pengaturan(): void {
 	<?php
 	tutup_form();
 
+	tampilkan_form_kop();
+
 	echo '<h2>' . esc_html__( 'Email percobaan', 'pikat-pinjam-alat' ) . '</h2>';
 	/* translators: %s: email admin yang sedang login. */
 	echo '<p>' . esc_html( sprintf( __( 'Dikirim ke %s untuk mengecek apakah server situsmu bisa mengirim email.', 'pikat-pinjam-alat' ), wp_get_current_user()->user_email ) ) . '</p>';
 	buka_form( 'pikat_email_percobaan' );
 	printf( '<p><button type="submit" class="button">%s</button></p>', esc_html__( 'Kirim email percobaan', 'pikat-pinjam-alat' ) );
 	tutup_form();
+}
+
+/** Nama dan NIP di sini hanya tampil di cetakan, dan tidak pernah ditulis ke log. */
+function tampilkan_form_kop(): void {
+	$isi   = Kop\rapikan( isian_lama( 'pikat_simpan_kop' ) ?: Kop\ambil() );
+	$label = array(
+		'jabatan' => __( 'Jabatan', 'pikat-pinjam-alat' ),
+		'nama'    => __( 'Nama', 'pikat-pinjam-alat' ),
+		'nomor'   => __( 'NIP atau nomor lain, misalnya NIP 0001', 'pikat-pinjam-alat' ),
+	);
+	echo '<h2>' . esc_html__( 'Kop dan penanda tangan', 'pikat-pinjam-alat' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Dipakai di daftar barang yang dicetak dari menu Laporan. Yang kosong dicetak sebagai garis, supaya bisa ditulis tangan.', 'pikat-pinjam-alat' ) . '</p>';
+	buka_form( 'pikat_simpan_kop' );
+	echo '<table class="form-table" role="presentation">';
+	foreach ( $isi['baris'] as $ke => $teks ) {
+		/* translators: %d: nomor baris kop. */
+		baris_isian_kop( sprintf( __( 'Kop baris %d', 'pikat-pinjam-alat' ), $ke + 1 ), "pikat-kop-$ke", "baris[$ke]", $teks );
+	}
+	baris_isian_kop( __( 'Kota', 'pikat-pinjam-alat' ), 'pikat-kop-kota', 'kota', $isi['kota'] );
+	foreach ( $isi['penanda'] as $ke => $orang ) {
+		foreach ( $orang as $kolom => $teks ) {
+			/* translators: 1: urutan penanda tangan, 2: nama isian. */
+			baris_isian_kop( sprintf( __( 'Penanda tangan %1$d: %2$s', 'pikat-pinjam-alat' ), $ke + 1, $label[ $kolom ] ), "pikat-penanda-$ke-$kolom", "penanda[$ke][$kolom]", $teks );
+		}
+	}
+	echo '</table>';
+	printf( '<p><button type="submit" class="button">%s</button></p>', esc_html__( 'Simpan kop', 'pikat-pinjam-alat' ) );
+	tutup_form();
+}
+
+function baris_isian_kop( string $label, string $id, string $nama, string $nilai ): void {
+	printf(
+		'<tr><th scope="row"><label for="%1$s">%2$s</label></th><td><input type="text" class="regular-text" id="%1$s" name="%3$s" maxlength="191" value="%4$s"></td></tr>',
+		esc_attr( $id ),
+		esc_html( $label ),
+		esc_attr( $nama ),
+		esc_attr( $nilai )
+	);
 }

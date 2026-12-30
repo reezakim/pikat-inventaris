@@ -28,17 +28,25 @@ function halaman_laporan(): void {
 		case 'pratinjau':
 			tampilkan_pratinjau( angka_alamat( 'id' ) );
 			break;
+		case 'cetak':
+			tampilkan_form_cetak();
+			break;
+		case 'lembar':
+			// Lembarnya sendiri sudah ditangani sebelum sampai di sini, jadi pilihannya yang tidak lengkap.
+			tampilkan_form_cetak( __( 'Pilih tempat dan bentuk daftarnya dulu.', 'pikat-pinjam-alat' ) );
+			break;
 		default:
-			buka_laporan( '' );
-			echo '<p>' . esc_html__( 'Pilih laporan yang mau dibuka.', 'pikat-pinjam-alat' ) . '</p></div>';
+			tampilkan_ringkasan();
 	}
 }
 
 /** Judul, pesan, dan menu kecilnya. Pemanggilnya yang menutup div-nya. */
 function buka_laporan( string $aktif ): void {
 	$bagian = array(
+		''       => __( 'Ringkasan', 'pikat-pinjam-alat' ),
 		'impor'  => __( 'Impor', 'pikat-pinjam-alat' ),
 		'ekspor' => __( 'Ekspor', 'pikat-pinjam-alat' ),
+		'cetak'  => __( 'Cetak', 'pikat-pinjam-alat' ),
 	);
 	if ( ! current_user_can( 'pikat_kelola' ) ) {
 		$bagian = array_diff_key( $bagian, array_flip( LAPORAN_PETUGAS ) );

@@ -10,6 +10,7 @@ use Pikat\Csv;
 use Pikat\Database;
 use Pikat\Gagal;
 use Pikat\Impor;
+use Pikat\Jenis;
 use Pikat\Peminjam;
 use Pikat\Status;
 use Pikat\Unit;
@@ -49,19 +50,9 @@ function buat( string $jenis, string $pemisah, bool $lengkap, string $mulai = ''
 	);
 }
 
-/** @return array<string, object> Jenis beserta nama kategorinya, menurut ID. */
-function semua_jenis(): array {
-	global $wpdb;
-	return array_column(
-		$wpdb->get_results( $wpdb->prepare( 'SELECT j.*, k.nama AS kategori FROM %i j LEFT JOIN %i k ON k.id = j.kategori_id', Database\tabel( 'jenis' ), Database\tabel( 'kategori' ) ) ),
-		null,
-		'id'
-	);
-}
-
 function baris_unit( bool $lengkap ): array {
 	global $wpdb;
-	$jenis  = semua_jenis();
+	$jenis  = Jenis\semua();
 	$barang = Unit\semua_kelengkapan();
 	$rusak  = array_column( $wpdb->get_results( $wpdb->prepare( 'SELECT kunci_unit_id, kerusakan FROM %i WHERE kunci_unit_id IS NOT NULL', Database\tabel( 'kasus' ) ) ), 'kerusakan', 'kunci_unit_id' );
 	$judul  = array( ...Impor\KOLOM['barang']['wajib'], ...Impor\KOLOM['barang']['lain'], 'tempat_sekarang', 'status' );
@@ -89,7 +80,7 @@ function baris_unit( bool $lengkap ): array {
 
 function baris_stok(): array {
 	global $wpdb;
-	$jenis = semua_jenis();
+	$jenis = Jenis\semua();
 	$hasil = array( array( ...Impor\KOLOM['stok']['wajib'], ...Impor\KOLOM['stok']['lain'] ) );
 	$semua = $wpdb->get_results( $wpdb->prepare( 'SELECT s.*, t.nama AS tempat FROM %i s JOIN %i j ON j.id = s.jenis_id JOIN %i t ON t.id = s.tempat_id WHERE j.diarsipkan_pada IS NULL ORDER BY j.nama, t.nama', Database\tabel( 'stok' ), Database\tabel( 'jenis' ), Database\tabel( 'tempat' ) ) );
 	foreach ( $semua as $stok ) {

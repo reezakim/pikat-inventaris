@@ -16,9 +16,10 @@ require_once __DIR__ . '/pinjaman-saya.php';
 require_once __DIR__ . '/pantau.php';
 require_once __DIR__ . '/daftar.php';
 require_once __DIR__ . '/foto-kasus.php';
+require_once __DIR__ . '/lembar.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
-const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal' );
+const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal', 'mulai', 'sampai', 'tempat', 'bentuk' );
 
 /**
  * Izin null berarti terbuka tanpa login. Kembaran berarti petugas sudah melihat isinya di
@@ -151,9 +152,10 @@ function kirim_kepala(): void {
 
 function daftarkan_aset(): void {
 	wp_register_style( 'pikat', plugins_url( 'assets/gaya.css', PIKAT_FILE ), array(), PIKAT_VERSI );
-	foreach ( array( 'serahkan', 'foto', 'barang', 'daftar', 'kerusakan' ) as $skrip ) {
+	foreach ( array( 'serahkan', 'foto', 'barang', 'daftar', 'kerusakan', 'cetak' ) as $skrip ) {
 		wp_register_script( 'pikat-' . $skrip, plugins_url( "assets/$skrip.js", PIKAT_FILE ), array(), PIKAT_VERSI, true );
 	}
+	wp_register_style( 'pikat-cetak', plugins_url( 'assets/cetak.css', PIKAT_FILE ), array(), PIKAT_VERSI );
 	wp_register_script( 'pikat-angka', plugins_url( 'assets/angka.js', PIKAT_FILE ), array( 'heartbeat' ), PIKAT_VERSI, true );
 }
 

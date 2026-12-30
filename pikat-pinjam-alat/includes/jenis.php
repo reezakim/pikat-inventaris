@@ -32,6 +32,12 @@ function ambil( int $id ): ?object {
 	return $wpdb->get_row( $wpdb->prepare( PILIH . 'WHERE j.id = %d', Database\tabel( 'jenis' ), Database\tabel( 'kategori' ), $id ) );
 }
 
+/** Sekali ambil, untuk daftar yang butuh merek dan kategorinya. @return array<int, object> Menurut ID, termasuk yang diarsipkan. */
+function semua(): array {
+	global $wpdb;
+	return array_column( $wpdb->get_results( $wpdb->prepare( PILIH, Database\tabel( 'jenis' ), Database\tabel( 'kategori' ) ) ), null, 'id' );
+}
+
 /** Nomor unit ikut dicari, karena itu yang tertulis di label alatnya. */
 function daftar( bool $arsip = false, string $cari = '' ): array {
 	global $wpdb;

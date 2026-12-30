@@ -75,7 +75,7 @@ final class Surat {
 
 /** Kode pendaftaran ikut, walaupun bukan angka dan tidak diisi lewat form Pengaturan. */
 function opsi_bawaan(): array {
-	return Pengaturan\BAWAAN + array( Pendaftaran\OPSI_KODE => '' );
+	return Pengaturan\BAWAAN + array( Pendaftaran\OPSI_KODE => '', 'pikat_kop' => array() );
 }
 
 /** @param array $isi Nama opsi => nilainya, hanya selama tes yang sedang berjalan. */
