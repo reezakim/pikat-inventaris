@@ -309,7 +309,12 @@ function tampilkan_form_jenis( int $id ): void {
 		<?php tampilkan_pesan(); ?>
 		<?php buka_form( 'pikat_simpan_jenis', array( 'id' => $id ), true ); ?>
 			<div class="pikat-form">
-				<div><?php isian_foto( $jenis, ! empty( $lama['foto_dipilih'] ) ); ?></div>
+				<div>
+					<?php isian_foto( __( 'Bisa dilihat semua orang. Foto barangnya saja.', 'pikat-pinjam-alat' ), ! empty( $lama['foto_dipilih'] ), $jenis ); ?>
+					<?php if ( $jenis && $jenis->foto_id ) : ?>
+					<label class="pikat-centang"><input type="checkbox" name="hapus_foto" value="1"> <?php esc_html_e( 'Hapus foto ini', 'pikat-pinjam-alat' ); ?></label>
+					<?php endif; ?>
+				</div>
 				<div>
 					<div class="pikat-isi">
 						<label for="pikat-nama"><?php esc_html_e( 'Nama barang', 'pikat-pinjam-alat' ); ?></label>
@@ -470,41 +475,6 @@ function isian_pengajuan( array $isian ): void {
 		</div>
 	</div>
 	<?php
-}
-
-/** @param bool $pilih_ulang Browser tidak mengisi ulang pilihan berkas setelah gagal disimpan. */
-function isian_foto( ?object $jenis, bool $pilih_ulang ): void {
-	$batas = wp_max_upload_size();
-	?>
-	<div class="pikat-bingkai" id="pikat-pratinjau"><?php gambar_jenis( $jenis ?? (object) array( 'nama' => __( 'Belum ada foto', 'pikat-pinjam-alat' ), 'foto_id' => null ), 'large' ); ?></div>
-	<div class="pikat-pilih-foto" id="pikat-pilih-foto"
-		data-batas="<?php echo (int) $batas; ?>" data-sisi="<?php echo (int) \Pikat\Foto\SISI_TERPANJANG; ?>"
-		data-proses="<?php esc_attr_e( 'Mengecilkan foto...', 'pikat-pinjam-alat' ); ?>"
-		data-siap="<?php /* translators: %s: ukuran berkas. */ esc_attr_e( 'Foto siap dikirim, %s.', 'pikat-pinjam-alat' ); ?>"
-		data-besar="<?php echo esc_attr( pesan_foto_besar() ); ?>">
-		<label class="pikat-berkas pikat-utama"><?php esc_html_e( 'Ambil foto', 'pikat-pinjam-alat' ); ?><input type="file" name="foto_kamera" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="pikat-foto-bantuan pikat-foto-status"></label>
-		<label class="pikat-berkas"><?php esc_html_e( 'Pilih dari galeri', 'pikat-pinjam-alat' ); ?><input type="file" name="foto" accept="image/jpeg,image/png,image/webp" aria-describedby="pikat-foto-bantuan pikat-foto-status"></label>
-	</div>
-	<p id="pikat-foto-status" role="status"></p>
-	<?php if ( $pilih_ulang ) : ?>
-	<p><strong><?php esc_html_e( 'Pilih fotonya lagi, karena tadi belum tersimpan.', 'pikat-pinjam-alat' ); ?></strong></p>
-	<?php endif; ?>
-	<p class="pikat-redup" id="pikat-foto-bantuan">
-		<?php
-		esc_html_e( 'Bisa dilihat semua orang. Foto barangnya saja.', 'pikat-pinjam-alat' );
-		/* translators: %s: ukuran berkas. */
-		echo ' ' . esc_html( sprintf( __( 'JPEG, PNG, atau WebP, paling besar %s.', 'pikat-pinjam-alat' ), size_format( $batas ) ) );
-		?>
-	</p>
-	<?php if ( $jenis && $jenis->foto_id ) : ?>
-	<label class="pikat-centang"><input type="checkbox" name="hapus_foto" value="1"> <?php esc_html_e( 'Hapus foto ini', 'pikat-pinjam-alat' ); ?></label>
-		<?php
-	endif;
-}
-
-function pesan_foto_besar(): string {
-	/* translators: %s: ukuran berkas. */
-	return sprintf( __( 'Fotonya terlalu besar. Situs ini menerima paling besar %s. Kecilkan dulu, atau nyalakan JavaScript supaya dikecilkan otomatis.', 'pikat-pinjam-alat' ), size_format( wp_max_upload_size() ) );
 }
 
 function isian_kelengkapan( array $daftar ): void {

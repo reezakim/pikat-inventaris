@@ -1,6 +1,6 @@
 <?php
 /**
- * Foto jenis barang di Media Library (K-7).
+ * Foto jenis barang di Media Library (K-7), dan foto kerusakan di database (M-5).
  *
  * Berkas asli dari HP tidak pernah dipindah ke folder uploads. Gambarnya dibaca,
  * dikecilkan, lalu ditulis sebagai berkas baru. Lokasi GPS dan kode yang
@@ -23,6 +23,14 @@ const AKHIRAN = array(
 	'image/png'  => 'png',
 	'image/webp' => 'webp',
 );
+
+/** Foto kerusakan di database paling besar 500 KB (M-5). */
+const BYTE_MAKSIMAL = 512000;
+
+/** Sisi terpanjang dan mutu yang dicoba sampai muat. Yang keempat cukup untuk foto penuh bintik. */
+const PERCOBAAN = array( array( SISI_TERPANJANG, 82 ), array( SISI_TERPANJANG, 65 ), array( 1024, 65 ), array( 1024, 55 ), array( 800, 45 ) );
+
+const AWALAN_SEMENTARA = 'pikat-kasus-';
 
 /** Menandai foto yang diunggah lewat PIKAT. Selain itu tidak boleh dihapus PIKAT. */
 const PENANDA = '_pikat_foto';
@@ -64,6 +72,46 @@ function simpan( string $sumber, string $judul, string $editor = '' ): int {
 	return $id;
 }
 
+/**
+ * Untuk foto yang tidak boleh punya alamat umum. Hasilnya tidak pernah masuk folder uploads.
+ *
+ * @param string $sumber Letak berkas yang baru diunggah.
+ * @param string $editor Kelas pengolah gambar. Kosong berarti dipilihkan.
+ * @return string Isi JPEG tanpa metadata, paling besar BYTE_MAKSIMAL.
+ */
+function isi_jpeg( string $sumber, string $editor = '' ): string {
+	$mime   = periksa_isi( $sumber );
+	$editor = $editor ? $editor : pilih_editor( $mime );
+	$tujuan = get_temp_dir() . AWALAN_SEMENTARA . strtolower( wp_generate_password( 20, false ) ) . '.jpg';
+	$mutu   = 0;
+	// Lewat filter, karena WordPress mengembalikan mutunya ke bawaan saat PNG disimpan jadi JPEG.
+	$atur_mutu = static function () use ( &$mutu ): int {
+		return $mutu;
+	};
+	add_filter( 'wp_editor_set_quality', $atur_mutu, PHP_INT_MAX );
+	add_filter( 'jpeg_quality', $atur_mutu, PHP_INT_MAX );
+	// Sebagian situs mengubah semua gambar ke WebP.
+	add_filter( 'image_editor_output_format', '__return_empty_array', PHP_INT_MAX );
+	$tertulis = array( $tujuan );
+	try {
+		foreach ( PERCOBAAN as list( $sisi, $mutu ) ) {
+			$hasil      = tulis_bersih( $sumber, $tujuan, 'image/jpeg', $editor, $sisi );
+			$tertulis[] = $hasil['path'];
+			clearstatcache( true, $hasil['path'] );
+			if ( filesize( $hasil['path'] ) <= BYTE_MAKSIMAL ) {
+				return (string) file_get_contents( $hasil['path'] );
+			}
+		}
+	} finally {
+		remove_filter( 'wp_editor_set_quality', $atur_mutu, PHP_INT_MAX );
+		remove_filter( 'jpeg_quality', $atur_mutu, PHP_INT_MAX );
+		remove_filter( 'image_editor_output_format', '__return_empty_array', PHP_INT_MAX );
+		// Nama jadinya bisa berbeda dari yang diminta, jadi keduanya dihapus.
+		array_map( 'wp_delete_file', array_unique( $tertulis ) );
+	}
+	throw new Gagal( __( 'Fotonya tetap terlalu besar setelah dikecilkan. Potret ulang dengan ukuran lebih kecil.', 'pikat-pinjam-alat' ) );
+}
+
 /** Aman dipanggil dengan ID kosong, atau dengan foto yang sudah dihapus admin. */
 function hapus( ?int $id ): void {
 	if ( $id && '1' === get_post_meta( $id, PENANDA, true ) ) {
@@ -95,11 +143,11 @@ function pilih_editor( string $mime ): string {
 			return $kelas;
 		}
 	}
-	throw new Gagal( __( 'Hosting ini belum bisa mengolah gambar. Simpan jenisnya tanpa foto dulu.', 'pikat-pinjam-alat' ) );
+	throw new Gagal( __( 'Hosting ini belum bisa mengolah gambar. Simpan tanpa foto dulu.', 'pikat-pinjam-alat' ) );
 }
 
 /** @return array Hasil WP_Image_Editor::save(): path, file, mime-type. */
-function tulis_bersih( string $sumber, string $tujuan, string $mime, string $kelas ): array {
+function tulis_bersih( string $sumber, string $tujuan, string $mime, string $kelas, int $sisi = SISI_TERPANJANG ): array {
 	pilih_editor( $mime ); // Memuat kelasnya.
 	$gambar = new $kelas( $sumber );
 	$dibuka = $gambar->load();
@@ -108,7 +156,7 @@ function tulis_bersih( string $sumber, string $tujuan, string $mime, string $kel
 	}
 	// Dikecilkan dulu baru diputar, supaya tidak ada dua gambar besar di memori.
 	$ukuran = $gambar->get_size();
-	if ( max( $ukuran ) > SISI_TERPANJANG && is_wp_error( $gambar->resize( SISI_TERPANJANG, SISI_TERPANJANG ) ) ) {
+	if ( max( $ukuran ) > $sisi && is_wp_error( $gambar->resize( $sisi, $sisi ) ) ) {
 		throw gagal_ditulis();
 	}
 	// Arah foto tersimpan di metadata yang akan hilang, jadi gambarnya diputar sungguhan.

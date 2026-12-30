@@ -172,7 +172,7 @@ function tampilkan_periksa( int $id ): void {
 			</ul>
 		<?php else : ?>
 			<p><?php esc_html_e( 'Semua kelengkapan sudah beres. Nyalakan atau coba unitnya, lalu pilih hasilnya.', 'pikat-pinjam-alat' ); ?></p>
-			<?php buka_form( 'pikat_periksa', array( 'id' => $id ) ); ?>
+			<?php buka_form( 'pikat_periksa', array( 'id' => $id ), true ); ?>
 				<fieldset class="pikat-pilihan">
 					<legend class="pikat-sembunyi"><?php esc_html_e( 'Hasil pemeriksaan', 'pikat-pinjam-alat' ); ?></legend>
 					<label class="pikat-centang"><input type="radio" name="hasil" value="layak" required> <?php esc_html_e( 'Layak, boleh dipinjam lagi', 'pikat-pinjam-alat' ); ?></label>
@@ -200,6 +200,7 @@ function isian_kerusakan( array $isian ): void {
 		<?php endforeach; ?>
 	</fieldset>
 	<?php
+	isian_foto( __( 'Foto alatnya saja, jangan sampai ada orangnya.', 'pikat-pinjam-alat' ), ! empty( $isian['foto_dipilih'] ) );
 }
 
 /** Misalnya "Belum kembali, 1 dari 3 sudah ada". */

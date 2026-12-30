@@ -63,7 +63,7 @@
 	}
 
 	async function pilih( pilihan ) {
-		// Kamera dan galeri bergantian, karena barangnya hanya punya satu foto.
+		// Kamera dan galeri bergantian, karena sekali kirim hanya satu foto.
 		semua.forEach( function ( satu ) {
 			satu.setCustomValidity( '' );
 			if ( satu !== pilihan ) {

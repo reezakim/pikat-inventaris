@@ -92,6 +92,9 @@ function buka(): void {
 	}
 	muat_kode_halaman();
 	require_once dirname( PIKAT_FILE ) . '/publik/situs.php';
+	if ( 'kerusakan' === \Pikat\Admin\teks_alamat( 'bagian' ) && '' !== \Pikat\Admin\teks_alamat( 'foto' ) ) {
+		\Pikat\Publik\kirim_foto();
+	}
 	\Pikat\Publik\kirim_kepala();
 	\Pikat\Publik\terima_kiriman_daftar();
 	add_filter( 'template_include', static fn() => dirname( PIKAT_FILE ) . '/publik/templat.php', PHP_INT_MAX );

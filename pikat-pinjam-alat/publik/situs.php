@@ -15,6 +15,7 @@ require_once __DIR__ . '/katalog.php';
 require_once __DIR__ . '/pinjaman-saya.php';
 require_once __DIR__ . '/pantau.php';
 require_once __DIR__ . '/daftar.php';
+require_once __DIR__ . '/foto-kasus.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
 const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal' );
@@ -144,6 +145,7 @@ function skrip_sekarang(): array {
 	}
 	$halaman = array(
 		'serahkan'     => array( 'pikat-serahkan' ),
+		'periksa'      => array( 'pikat-foto' ),
 		'tambah-jenis' => array( 'pikat-foto', 'pikat-barang' ),
 		'ubah-jenis'   => array( 'pikat-foto', 'pikat-barang' ),
 		'tambah'       => array( 'pikat-barang' ),

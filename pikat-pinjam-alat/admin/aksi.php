@@ -104,6 +104,22 @@ function pastikan_boleh( string $aksi, string $izin = 'pikat_kelola' ): void {
 	check_admin_referer( $aksi );
 }
 
+/**
+ * Untuk form yang membawa foto. Kiriman yang terlalu besar sampai di sini tanpa isi sama sekali.
+ *
+ * @param string $kembali Dipakai kalau browser tidak menyebut halaman asalnya.
+ */
+function pastikan_boleh_berfoto( string $aksi, string $kembali ): void {
+	pastikan_akses();
+	if ( kiriman_terpotong() ) {
+		// Nonce-nya ikut hilang, jadi hanya boleh menjelaskan dan tidak menyimpan apa pun.
+		titip_pesan( 'error', pesan_foto_besar() );
+		wp_safe_redirect( wp_get_raw_referer() ? wp_get_raw_referer() : $kembali );
+		exit;
+	}
+	check_admin_referer( $aksi );
+}
+
 function pastikan_akses( string $izin = 'pikat_kelola' ): void {
 	if ( ! current_user_can( $izin ) ) {
 		wp_die(
@@ -204,13 +220,18 @@ function kiriman_foto( string $kunci ): ?string {
 	return $_FILES[ $kunci ]['tmp_name'];
 }
 
-/** Form Tambah barang punya dua tombol: kamera dan galeri. */
-function kiriman_foto_jenis(): ?string {
+/** isian_foto() punya dua tombol: kamera dan galeri. */
+function kiriman_satu_foto(): ?string {
 	$dipilih = array_values( array_filter( array( 'foto_kamera', 'foto' ), static fn( $k ) => UPLOAD_ERR_NO_FILE !== kode_unggahan( $k ) ) );
 	if ( count( $dipilih ) > 1 ) {
 		throw new Gagal( __( 'Fotonya terpilih dua. Pakai salah satu saja, dari kamera atau galeri.', 'pikat-pinjam-alat' ) );
 	}
 	return $dipilih ? kiriman_foto( $dipilih[0] ) : null;
+}
+
+/** Dititipkan bersama isian yang ditolak, supaya petugas diberi tahu untuk memilihnya lagi. */
+function foto_dipilih(): bool {
+	return array( UPLOAD_ERR_NO_FILE, UPLOAD_ERR_NO_FILE ) !== array( kode_unggahan( 'foto_kamera' ), kode_unggahan( 'foto' ) );
 }
 
 function kiriman_peminjam(): array {
@@ -356,14 +377,7 @@ function tangani_simpan_unit(): void {
 }
 
 function tangani_simpan_jenis(): void {
-	pastikan_akses();
-	if ( kiriman_terpotong() ) {
-		// Nonce-nya ikut hilang, jadi hanya boleh menjelaskan dan tidak menyimpan apa pun.
-		titip_pesan( 'error', pesan_foto_besar() );
-		wp_safe_redirect( wp_get_raw_referer() ? wp_get_raw_referer() : alamat( 'barang' ) );
-		exit;
-	}
-	check_admin_referer( 'pikat_simpan_jenis' );
+	pastikan_boleh_berfoto( 'pikat_simpan_jenis', alamat( 'barang' ) );
 
 	$id    = kiriman_angka( 'id' );
 	$hapus = '1' === kiriman_teks( 'hapus_foto' );
@@ -382,7 +396,7 @@ function tangani_simpan_jenis(): void {
 		'stok_awal'      => kiriman_teks( 'stok_awal' ),
 		'tempat_stok_id' => kiriman_teks( 'tempat_stok_id' ),
 		'batas_menipis'  => kiriman_teks( 'batas_menipis' ),
-		'foto_dipilih'   => array( UPLOAD_ERR_NO_FILE, UPLOAD_ERR_NO_FILE ) !== array( kode_unggahan( 'foto_kamera' ), kode_unggahan( 'foto' ) ),
+		'foto_dipilih'   => foto_dipilih(),
 	);
 	if ( '' !== kiriman_teks( 'cara_catat' ) ) {
 		$isian['cara_catat'] = kiriman_teks( 'cara_catat' );
@@ -410,7 +424,7 @@ function tangani_simpan_jenis(): void {
 					'jumlah'         => $unit,
 				);
 			}
-			$baru = Jenis\simpan( $id, $data, kiriman_foto_jenis(), $hapus );
+			$baru = Jenis\simpan( $id, $data, kiriman_satu_foto(), $hapus );
 			if ( $unit ) {
 				/* translators: 1: nama jenis, 2: jumlah unit. */
 				return sprintf( __( '%1$s dan %2$d unit disimpan.', 'pikat-pinjam-alat' ), $isian['nama'], $unit );
@@ -1308,14 +1322,14 @@ function tangani_tutup(): void {
 }
 
 function tangani_periksa(): void {
-	pastikan_boleh( 'pikat_periksa' );
+	pastikan_boleh_berfoto( 'pikat_periksa', alamat( 'meja' ) );
 	$id    = kiriman_angka( 'id' );
 	$isian = array( 'hasil' => sanitize_key( kiriman_teks( 'hasil' ) ) ) + kiriman_kerusakan();
 
 	selesaikan(
 		'pikat_periksa',
 		static function () use ( $id, $isian ): string {
-			Penerimaan\periksa( $id, $isian['hasil'], $isian );
+			Penerimaan\periksa( $id, $isian['hasil'], $isian, 'rusak' === $isian['hasil'] ? kiriman_satu_foto() : null );
 			$unit = Unit\ambil( (int) Pinjaman\ambil( $id )->unit_id );
 			return match ( Status\hitung( $unit ) ) {
 				/* translators: %s: nomor unit. */
@@ -1335,8 +1349,9 @@ function tangani_periksa(): void {
 /** Dipakai Periksa dan Laporkan rusak. */
 function kiriman_kerusakan(): array {
 	return array(
-		'kerusakan' => kiriman_paragraf( 'kerusakan' ),
-		'penyebab'  => sanitize_key( kiriman_teks( 'penyebab' ) ),
+		'kerusakan'    => kiriman_paragraf( 'kerusakan' ),
+		'penyebab'     => sanitize_key( kiriman_teks( 'penyebab' ) ),
+		'foto_dipilih' => foto_dipilih(),
 	);
 }
 

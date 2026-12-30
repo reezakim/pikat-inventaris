@@ -294,13 +294,13 @@ tes( 'Foto dari kamera dan galeri sama-sama terbaca, tapi tidak dua sekaligus', 
 	$tak  = array( 'name' => '', 'type' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0 );
 	try {
 		$_FILES = array( 'foto_kamera' => $tak, 'foto' => $tak );
-		sama( null, Admin\kiriman_foto_jenis() );
+		sama( null, Admin\kiriman_satu_foto() );
 		foreach ( array( 'foto_kamera', 'foto' ) as $dari ) {
 			$_FILES = array( $dari => $satu ) + array( 'foto_kamera' => $tak, 'foto' => $tak );
-			ditolak( fn() => Admin\kiriman_foto_jenis(), 'terlalu besar' );
+			ditolak( fn() => Admin\kiriman_satu_foto(), 'terlalu besar' );
 		}
 		$_FILES = array( 'foto_kamera' => $satu, 'foto' => $satu );
-		ditolak( fn() => Admin\kiriman_foto_jenis(), 'salah satu' );
+		ditolak( fn() => Admin\kiriman_satu_foto(), 'salah satu' );
 	} finally {
 		$_FILES = array();
 	}

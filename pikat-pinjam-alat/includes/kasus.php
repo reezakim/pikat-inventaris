@@ -9,6 +9,7 @@
 namespace Pikat\Kasus;
 
 use Pikat\Database;
+use Pikat\Foto;
 use Pikat\Gagal;
 use Pikat\Teks;
 use Pikat\Unit;
@@ -26,10 +27,25 @@ const HURUF_MAKSIMAL = 2000;
 
 const PER_HALAMAN = 50;
 
-/** Tanpa pinjaman, misalnya ketahuan rusak saat dirapikan (M-2). @return int ID kasus. */
-function buka( int $unit_id, array $isian ): int {
-	$data = periksa_isian( $isian );
+const FOTO_MAKSIMAL = 3;
+
+/**
+ * Tanpa pinjaman, misalnya ketahuan rusak saat dirapikan (M-2).
+ *
+ * @param string|null $foto Letak berkas yang baru diunggah.
+ * @return int ID kasus.
+ */
+function buka( int $unit_id, array $isian, ?string $foto = null ): int {
+	$data = siapkan( $isian, $foto );
 	return Unit\urus_tanpa_pinjaman( $unit_id, static fn( object $unit ): int => tulis_baru( $unit_id, $unit->nomor, $data ) );
+}
+
+/** Dipanggil sebelum transaksi, karena mengolah foto lama dan barisnya jangan ikut terkunci. */
+function siapkan( array $isian, ?string $foto ): array {
+	return array(
+		'isian' => periksa_isian( $isian ),
+		'jpeg'  => null === $foto ? null : Foto\isi_jpeg( $foto ),
+	);
 }
 
 /** @return array{kerusakan: string, penyebab: string} */
@@ -45,12 +61,12 @@ function periksa_isian( array $isian ): array {
  * Kasus dan kondisi unitnya, selalu bersama. Dipanggil di dalam transaksi, setelah
  * unitnya terkunci dan dipastikan tidak sedang dipinjam.
  *
- * @param array $data Hasil periksa_isian().
+ * @param array $data Hasil siapkan().
  */
 function tulis_baru( int $unit_id, string $nomor, array $data, ?int $pinjaman_id = null ): int {
 	$id = Database\sisip(
 		'kasus',
-		$data + array(
+		$data['isian'] + array(
 			'unit_id'       => $unit_id,
 			'kunci_unit_id' => $unit_id,
 			'pinjaman_id'   => $pinjaman_id,
@@ -63,6 +79,9 @@ function tulis_baru( int $unit_id, string $nomor, array $data, ?int $pinjaman_id
 	);
 	Database\perbarui( 'unit', array( 'kondisi' => 'rusak' ), array( 'id' => $unit_id ) );
 	Database\catat( 'buka_kasus', 'kasus', $id, array( 'unit_id' => $unit_id, 'pinjaman_id' => $pinjaman_id ) );
+	if ( null !== $data['jpeg'] ) {
+		tulis_foto( $id, $data['jpeg'] );
+	}
 	return $id;
 }
 
@@ -102,6 +121,70 @@ function tutup( int $id, string $status, string $hasil ): void {
 			Database\catat( 'tutup_kasus', 'kasus', $id, array( 'status' => $status ) );
 		}
 	);
+}
+
+/** @param string $sumber Letak berkas yang baru diunggah. */
+function tambah_foto( int $id, string $sumber ): void {
+	$jpeg = Foto\isi_jpeg( $sumber );
+	Database\transaksi(
+		static function () use ( $id, $jpeg ): void {
+			kunci_terbuka( $id );
+			// Dihitung setelah kuncinya didapat, supaya dua petugas tidak sama-sama melihat sisa satu.
+			if ( count( foto( $id ) ) >= FOTO_MAKSIMAL ) {
+				/* translators: %d: jumlah foto terbanyak. */
+				throw new Gagal( sprintf( __( 'Satu laporan paling banyak %d foto. Hapus salah satu dulu.', 'pikat-pinjam-alat' ), FOTO_MAKSIMAL ) );
+			}
+			tulis_foto( $id, $jpeg );
+		}
+	);
+}
+
+/** Dipanggil di dalam transaksi. @param string $jpeg Hasil Foto\isi_jpeg(). */
+function tulis_foto( int $kasus_id, string $jpeg ): int {
+	$id = Database\sisip(
+		'kasus_foto',
+		array(
+			'kasus_id'    => $kasus_id,
+			'tipe'        => 'image/jpeg',
+			'isi'         => $jpeg,
+			'dibuat_pada' => Waktu\sekarang(),
+			'dibuat_oleh' => get_current_user_id(),
+		)
+	);
+	Database\catat( 'tambah_foto_kasus', 'kasus', $kasus_id, array( 'foto_id' => $id ) );
+	return $id;
+}
+
+/** Misalnya karena ada wajah orang (M-12). */
+function hapus_foto( int $foto_id ): void {
+	$kasus_id = kasus_foto( $foto_id );
+	Database\transaksi(
+		static function () use ( $foto_id, $kasus_id ): void {
+			$kasus_id && kunci_terbuka( $kasus_id );
+			if ( ! $kasus_id || ! Database\hapus( 'kasus_foto', array( 'id' => $foto_id ) ) ) {
+				throw new Gagal( __( 'Foto tidak ditemukan, mungkin sudah dihapus petugas lain.', 'pikat-pinjam-alat' ) );
+			}
+			Database\catat( 'hapus_foto_kasus', 'kasus', $kasus_id, array( 'foto_id' => $foto_id ) );
+		}
+	);
+}
+
+/** @return int 0 kalau fotonya tidak ada. */
+function kasus_foto( int $foto_id ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT kasus_id FROM %i WHERE id = %d', Database\tabel( 'kasus_foto' ), $foto_id ) );
+}
+
+/** @return int[] ID-nya saja, karena isinya bisa 500 KB per foto. */
+function foto( int $kasus_id ): array {
+	global $wpdb;
+	return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE kasus_id = %d ORDER BY id', Database\tabel( 'kasus_foto' ), $kasus_id ) ) );
+}
+
+/** Hanya untuk menampilkan satu foto. Yang memanggil wajib mengecek pikat_pantau (M-5). */
+function isi_foto( int $foto_id ): ?string {
+	global $wpdb;
+	return $wpdb->get_var( $wpdb->prepare( 'SELECT isi FROM %i WHERE id = %d', Database\tabel( 'kasus_foto' ), $foto_id ) );
 }
 
 /** Catatan internal. Peminjam tidak pernah melihatnya (M-4). */

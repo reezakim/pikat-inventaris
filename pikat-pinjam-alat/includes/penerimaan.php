@@ -219,16 +219,17 @@ function kurangi_milik_unit( int $unit_id, string $nama, int $jumlah ): bool {
 /**
  * Hanya di sini unit bisa menjadi tersedia lagi setelah dipinjam.
  *
- * @param array $isian Kerusakan dan penyebabnya, wajib kalau hasilnya rusak (M-1).
+ * @param array       $isian Kerusakan dan penyebabnya, wajib kalau hasilnya rusak (M-1).
+ * @param string|null $foto  Letak foto yang baru diunggah.
  * @return int ID kasus yang dibuka, atau 0 kalau layak.
  */
-function periksa( int $pinjaman_id, string $hasil, array $isian = array() ): int {
+function periksa( int $pinjaman_id, string $hasil, array $isian = array(), ?string $foto = null ): int {
 	if ( ! in_array( $hasil, array( 'layak', 'rusak' ), true ) ) {
 		throw new Gagal( __( 'Pilih hasil pemeriksaan: Layak atau Rusak.', 'pikat-pinjam-alat' ) );
 	}
 
-	// Isian kerusakan yang tertinggal saat petugas berganti ke Layak tidak dipakai.
-	$kerusakan = 'rusak' === $hasil ? Kasus\periksa_isian( $isian ) : null;
+	// Isian dan foto yang tertinggal saat petugas berganti ke Layak tidak dipakai.
+	$kerusakan = 'rusak' === $hasil ? Kasus\siapkan( $isian, $foto ) : null;
 
 	return Pinjaman\urus(
 		$pinjaman_id,

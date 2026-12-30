@@ -220,3 +220,42 @@ function tampilkan_tidak_ditemukan( string $teks, string $kembali ): void {
 	</div>
 	<?php
 }
+
+/**
+ * Tombol kamera dan galeri, dipakai semua form berfoto. Cukup sekali per halaman, karena
+ * foto.js mencarinya lewat ID.
+ *
+ * @param string      $petunjuk    Siapa yang bisa melihat fotonya, atau apa yang boleh difoto.
+ * @param bool        $pilih_ulang Browser tidak mengisi ulang pilihan berkas setelah gagal disimpan.
+ * @param object|null $sekarang    Yang fotonya sudah tersimpan: nama dan foto_id.
+ */
+function isian_foto( string $petunjuk, bool $pilih_ulang = false, ?object $sekarang = null ): void {
+	$batas = wp_max_upload_size();
+	?>
+	<div class="pikat-bingkai" id="pikat-pratinjau"><?php \Pikat\Publik\gambar_jenis( $sekarang ?? (object) array( 'nama' => __( 'Belum ada foto', 'pikat-pinjam-alat' ), 'foto_id' => null ), 'large' ); ?></div>
+	<div class="pikat-pilih-foto" id="pikat-pilih-foto"
+		data-batas="<?php echo (int) $batas; ?>" data-sisi="<?php echo (int) \Pikat\Foto\SISI_TERPANJANG; ?>"
+		data-proses="<?php esc_attr_e( 'Mengecilkan foto...', 'pikat-pinjam-alat' ); ?>"
+		data-siap="<?php /* translators: %s: ukuran berkas. */ esc_attr_e( 'Foto siap dikirim, %s.', 'pikat-pinjam-alat' ); ?>"
+		data-besar="<?php echo esc_attr( pesan_foto_besar() ); ?>">
+		<label class="pikat-berkas pikat-utama"><?php esc_html_e( 'Ambil foto', 'pikat-pinjam-alat' ); ?><input type="file" name="foto_kamera" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="pikat-foto-bantuan pikat-foto-status"></label>
+		<label class="pikat-berkas"><?php esc_html_e( 'Pilih dari galeri', 'pikat-pinjam-alat' ); ?><input type="file" name="foto" accept="image/jpeg,image/png,image/webp" aria-describedby="pikat-foto-bantuan pikat-foto-status"></label>
+	</div>
+	<p id="pikat-foto-status" role="status"></p>
+	<?php if ( $pilih_ulang ) : ?>
+	<p><strong><?php esc_html_e( 'Pilih fotonya lagi, karena tadi belum tersimpan.', 'pikat-pinjam-alat' ); ?></strong></p>
+	<?php endif; ?>
+	<p class="pikat-redup" id="pikat-foto-bantuan">
+		<?php
+		echo esc_html( $petunjuk );
+		/* translators: %s: ukuran berkas. */
+		echo ' ' . esc_html( sprintf( __( 'JPEG, PNG, atau WebP, paling besar %s.', 'pikat-pinjam-alat' ), size_format( $batas ) ) );
+		?>
+	</p>
+	<?php
+}
+
+function pesan_foto_besar(): string {
+	/* translators: %s: ukuran berkas. */
+	return sprintf( __( 'Fotonya terlalu besar. Situs ini menerima paling besar %s. Kecilkan dulu, atau nyalakan JavaScript supaya dikecilkan otomatis.', 'pikat-pinjam-alat' ), size_format( wp_max_upload_size() ) );
+}
