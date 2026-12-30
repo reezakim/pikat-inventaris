@@ -136,14 +136,16 @@ function halaman_riwayat( int $stok_id ): int {
  */
 function hitungan( array $jenis = array(), bool $kunci = false ): array {
 	global $wpdb;
-	$akhir = $kunci ? ' FOR UPDATE' : '';
-	$hanya = '';
+	$akhir  = $kunci ? ' FOR UPDATE' : '';
+	// Tanpa ini database bisa membaca seluruh tabel dan mengunci isi pengajuan yang tidak ada hubungannya.
+	$indeks = $kunci ? ' FORCE INDEX ( jenis_id )' : '';
+	$hanya  = '';
 	if ( $jenis ) {
-		$hanya = ' AND jenis_id IN ( ' . implode( ', ', array_map( 'intval', $jenis ) ) . ' )';
+		$hanya  = ' AND jenis_id IN ( ' . implode( ', ', array_map( 'intval', $jenis ) ) . ' )';
 	}
 	// Semua janji lebih dulu, baru semua saldo. Urutan kuncinya sama dengan saat menyerahkan.
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- hanya angka dan kata kunci tetap.
-	$janji = $wpdb->get_results( $wpdb->prepare( "SELECT jenis_id, jumlah_disetujui AS jumlah FROM %i WHERE satuan IS NOT NULL AND ditutup_pada IS NULL AND jumlah_disetujui > 0$hanya ORDER BY id$akhir", Database\tabel( 'pengajuan_isi' ) ) );
+	$janji = $wpdb->get_results( $wpdb->prepare( "SELECT jenis_id, jumlah_disetujui AS jumlah FROM %i$indeks WHERE satuan IS NOT NULL AND ditutup_pada IS NULL AND jumlah_disetujui > 0$hanya ORDER BY id$akhir", Database\tabel( 'pengajuan_isi' ) ) );
 	$saldo = $wpdb->get_results( $wpdb->prepare( "SELECT jenis_id, jumlah, batas_menipis FROM %i WHERE 1 = 1$hanya ORDER BY id$akhir", Database\tabel( 'stok' ) ) );
 	// phpcs:enable
 	$hasil = array();
@@ -174,6 +176,43 @@ function tersedia( int $jenis_id ): int {
 /** Yang sudah disetujui tapi belum diambil. */
 function dijanjikan( int $jenis_id ): int {
 	return hitungan( array( $jenis_id ) )[ $jenis_id ]['dijanjikan'] ?? 0;
+}
+
+/**
+ * Tempat yang masih ada stoknya, yang paling banyak lebih dulu.
+ *
+ * @param int[] $jenis
+ * @return array<int, object[]> ID jenis => id, tempat, dan jumlah.
+ */
+function berisi( array $jenis ): array {
+	global $wpdb;
+	if ( ! $jenis ) {
+		return array();
+	}
+	$tanda = implode( ', ', array_fill( 0, count( $jenis ), '%d' ) );
+	$hasil = array();
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $tanda hanya berisi %d.
+	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT s.id, s.jenis_id, s.jumlah, t.nama AS tempat FROM %i s JOIN %i t ON t.id = s.tempat_id WHERE s.jumlah > 0 AND s.jenis_id IN ( {$tanda} ) ORDER BY s.jumlah DESC, s.id", Database\tabel( 'stok' ), Database\tabel( 'tempat' ), ...$jenis ) ) as $satu ) {
+		$hasil[ (int) $satu->jenis_id ][] = $satu;
+	}
+	return $hasil;
+}
+
+/** Yang pernah diterima satu orang, dari pengajuan maupun langsung (S-10). Terbaru dulu. */
+function diterima( int $peminjam_id ): array {
+	global $wpdb;
+	return $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT m.*, j.nama, j.satuan, t.nama AS tempat
+			FROM %i m JOIN %i s ON s.id = m.stok_id JOIN %i j ON j.id = s.jenis_id JOIN %i t ON t.id = s.tempat_id
+			WHERE m.peminjam_id = %d AND m.arah = 'keluar' ORDER BY m.id DESC",
+			Database\tabel( 'mutasi_stok' ),
+			Database\tabel( 'stok' ),
+			Database\tabel( 'jenis' ),
+			Database\tabel( 'tempat' ),
+			$peminjam_id
+		)
+	);
 }
 
 /** @return int ID stok. */

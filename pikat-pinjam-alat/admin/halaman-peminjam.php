@@ -9,7 +9,10 @@ use Pikat\Akun;
 use Pikat\Penahanan;
 use Pikat\Peminjam;
 use Pikat\Pendaftaran;
+use Pikat\Pengajuan;
 use Pikat\Status;
+use Pikat\Stok;
+use Pikat\Teks;
 use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
@@ -135,6 +138,8 @@ function tampilkan_peminjam( int $id ): void {
 	}
 	$tanggungan = Peminjam\tanggungan( $id );
 	$riwayat    = Peminjam\riwayat( $id );
+	$siap       = Pengajuan\habis_pakai_siap( $id );
+	$diterima   = Stok\diterima( $id );
 	?>
 	<div class="pikat-halaman">
 		<h1><?php echo esc_html( Peminjam\sebutan( $orang->nama, $orang->kelompok ) ); ?></h1>
@@ -153,6 +158,7 @@ function tampilkan_peminjam( int $id ): void {
 			baris_rincian( __( 'Email', 'pikat-pinjam-alat' ), $orang->email );
 			baris_rincian( __( 'Catatan', 'pikat-pinjam-alat' ), $orang->catatan );
 			baris_rincian( __( 'Tanggungan', 'pikat-pinjam-alat' ), kalimat_tanggungan( $orang, $tanggungan ) );
+			baris_rincian( __( 'Belum diambil', 'pikat-pinjam-alat' ), Pengajuan\ringkas_isi( $siap, 'jumlah_disetujui' ) );
 			?>
 		</dl>
 
@@ -162,7 +168,7 @@ function tampilkan_peminjam( int $id ): void {
 		<div class="pikat-deret">
 			<?php
 			tombol( alamat( 'peminjam', array( 'tampil' => 'ubah', 'id' => $id ) ), __( 'Ubah data', 'pikat-pinjam-alat' ) );
-			if ( ! $tanggungan ) {
+			if ( ! $tanggungan && ! $siap ) {
 				tombol( alamat( 'peminjam', array( 'tampil' => 'arsipkan', 'id' => $id ) ), __( 'Arsipkan', 'pikat-pinjam-alat' ) );
 			}
 			?>
@@ -172,6 +178,21 @@ function tampilkan_peminjam( int $id ): void {
 			<?php buka_form( 'pikat_pulihkan_peminjam', array( 'id' => $id ) ); ?>
 			<button type="submit" class="pikat-tombol"><?php esc_html_e( 'Kembalikan dari arsip', 'pikat-pinjam-alat' ); ?></button>
 			<?php tutup_form(); ?>
+		<?php endif; ?>
+
+		<?php if ( $diterima ) : ?>
+		<h2><?php esc_html_e( 'Barang habis pakai yang diterima', 'pikat-pinjam-alat' ); ?></h2>
+		<ul class="pikat-daftar">
+			<?php foreach ( $diterima as $mutasi ) : ?>
+			<li class="pikat-baris pikat-polos">
+				<div>
+					<p><strong><a href="<?php echo esc_url( alamat_stok( (int) $mutasi->stok_id ) ); ?>"><?php echo esc_html( Teks\jumlah( abs( (int) $mutasi->perubahan ), $mutasi->satuan, $mutasi->nama ) ); ?></a></strong></p>
+					<p><?php /* translators: 1: keperluan, 2: nama tempat. */ echo esc_html( sprintf( __( 'Untuk %1$s, dari %2$s', 'pikat-pinjam-alat' ), $mutasi->alasan, $mutasi->tempat ) ); ?></p>
+					<p class="pikat-redup"><?php echo esc_html( oleh( $mutasi->dibuat_pada, $mutasi->dibuat_oleh ) ); ?></p>
+				</div>
+			</li>
+			<?php endforeach; ?>
+		</ul>
 		<?php endif; ?>
 
 		<h2><?php esc_html_e( 'Riwayat pinjaman', 'pikat-pinjam-alat' ); ?></h2>

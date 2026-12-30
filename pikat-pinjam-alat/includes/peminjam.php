@@ -202,6 +202,11 @@ function arsipkan( int $id ): void {
 				/* translators: 1: nama peminjam, 2: daftar nomor unit. */
 				throw new Gagal( sprintf( __( '%1$s masih punya tanggungan: %2$s. Selesaikan dulu sebelum diarsipkan.', 'pikat-pinjam-alat' ), $orang->nama, implode( ', ', array_column( $tanggungan, 'nomor' ) ) ) );
 			}
+			$siap = Pengajuan\habis_pakai_siap( $id );
+			if ( $siap ) {
+				/* translators: 1: nama peminjam, 2: misalnya 20 meter Kabel UTP. */
+				throw new Gagal( sprintf( __( '%1$s masih ditunggu untuk mengambil %2$s. Serahkan atau lepas dulu sebelum diarsipkan.', 'pikat-pinjam-alat' ), $orang->nama, Pengajuan\ringkas_isi( $siap, 'jumlah_disetujui' ) ) );
+			}
 			if ( Pengajuan\jumlah_menunggu( $id ) ) {
 				/* translators: %s: nama peminjam. */
 				throw new Gagal( sprintf( __( '%s masih punya pengajuan yang menunggu. Putuskan dulu sebelum diarsipkan.', 'pikat-pinjam-alat' ), $orang->nama ) );

@@ -14,6 +14,7 @@ use Pikat\Halaman;
 use Pikat\Peminjam;
 use Pikat\Pengajuan;
 use Pikat\Pengaturan;
+use Pikat\Stok;
 use Pikat\TambahWaktu;
 use Pikat\Unit;
 use Pikat\Waktu;
@@ -177,16 +178,21 @@ function pengajuan_diputuskan( int $id ): void {
 		return;
 	}
 	$pinjaman = Pengajuan\pinjaman( $id );
-	$tempat   = array_unique( array_map( static fn( $p ) => Unit\ambil( (int) $p->unit_id )->tempat_asal, $pinjaman ) );
+	$tempat   = array_map( static fn( $p ) => Unit\ambil( (int) $p->unit_id )->tempat_asal, $pinjaman );
+	foreach ( Stok\berisi( array_map( 'intval', array_column( array_filter( $pengajuan->isi, 'Pikat\\Pengajuan\\belum_diambil' ), 'jenis_id' ) ) ) as $milik ) {
+		$tempat = array_merge( $tempat, array_column( $milik, 'tempat' ) );
+	}
+	$tempat = array_unique( $tempat );
 	$isi      = __( 'Pengajuanmu disetujui:', 'pikat-pinjam-alat' );
 	foreach ( $pengajuan->isi as $satu ) {
-		/* translators: 1: jumlah disetujui, 2: jumlah diminta, 3: nama jenis. */
-		$isi .= "\n- " . sprintf( __( '%1$d dari %2$d %3$s', 'pikat-pinjam-alat' ), $satu->jumlah_disetujui, $satu->jumlah_diminta, $satu->nama_jenis );
+		$isi .= "\n- " . Pengajuan\kalimat_diberikan( $satu );
 	}
 	/* translators: %s: nama tempat. */
 	$isi .= "\n\n" . sprintf( __( 'Ambil di %s.', 'pikat-pinjam-alat' ), implode( ', ', $tempat ) );
-	/* translators: %s: tenggat. */
-	$isi .= ' ' . sprintf( __( 'Kembalikan paling lambat %s.', 'pikat-pinjam-alat' ), Waktu\tampil_lengkap( $pinjaman[0]->tenggat ) );
+	if ( $pinjaman ) {
+		/* translators: %s: tenggat. */
+		$isi .= ' ' . sprintf( __( 'Kembalikan paling lambat %s.', 'pikat-pinjam-alat' ), Waktu\tampil_lengkap( $pinjaman[0]->tenggat ) );
+	}
 	kirim_ke_peminjam( $orang, __( 'Pengajuanmu disetujui', 'pikat-pinjam-alat' ), $isi, 'pengajuan', $id );
 }
 

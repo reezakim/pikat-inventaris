@@ -199,29 +199,28 @@ function batalkan( int $id, string $alasan ): void {
 /** @param int[] $id */
 function batalkan_banyak( array $id, string|array $status, string $alasan ): void {
 	$alasan = Teks\wajib( $alasan, __( 'Alasan', 'pikat-pinjam-alat' ), 5000 );
-	urus_banyak(
-		$id,
-		$status,
-		static function ( object $pinjaman ) use ( $alasan ): void {
-			pindah_status(
-				$pinjaman,
-				'dibatalkan',
-				array(
-					'kunci_unit_id' => null,
-					'catatan'       => $alasan,
-				)
-			);
-			if ( 'disiapkan' === $pinjaman->status ) {
-				Database\catat( 'lepas', 'pinjaman', (int) $pinjaman->id );
-				return;
-			}
-			TambahWaktu\gugurkan( (int) $pinjaman->id );
-			if ( null !== $pinjaman->pengajuan_isi_id ) {
-				Pengajuan\tambah_diserahkan( (int) $pinjaman->pengajuan_isi_id, -1 );
-			}
-			Database\catat( 'batalkan', 'pinjaman', (int) $pinjaman->id );
-		}
+	urus_banyak( $id, $status, static fn( object $pinjaman ) => tulis_batal( $pinjaman, $alasan ) );
+}
+
+/** Dipanggil di dalam transaksi, setelah pinjamannya terkunci. */
+function tulis_batal( object $pinjaman, string $alasan ): void {
+	pindah_status(
+		$pinjaman,
+		'dibatalkan',
+		array(
+			'kunci_unit_id' => null,
+			'catatan'       => $alasan,
+		)
 	);
+	if ( 'disiapkan' === $pinjaman->status ) {
+		Database\catat( 'lepas', 'pinjaman', (int) $pinjaman->id );
+		return;
+	}
+	TambahWaktu\gugurkan( (int) $pinjaman->id );
+	if ( null !== $pinjaman->pengajuan_isi_id ) {
+		Pengajuan\tambah_diserahkan( (int) $pinjaman->pengajuan_isi_id, -1 );
+	}
+	Database\catat( 'batalkan', 'pinjaman', (int) $pinjaman->id );
 }
 
 /**
@@ -242,42 +241,58 @@ function urus( int $id, string|array $status, callable $kerja ): mixed {
  * @return array<int, mixed> ID pinjaman => hasil $kerja.
  */
 function urus_banyak( array $id, string|array $status, callable $kerja ): array {
+	$awal = baca_awal( $id );
+	return Database\transaksi( static fn(): array => urus_terkunci( $awal, $status, $kerja ) );
+}
+
+/**
+ * Dipanggil sebelum transaksi, karena pembacaan pertama di dalamnya membekukan apa yang
+ * terlihat, padahal di sana kita butuh data sesudah kuncinya didapat.
+ *
+ * @param int[] $id
+ * @return array<int, object> Untuk urus_terkunci().
+ */
+function baca_awal( array $id ): array {
 	$id = array_unique( $id );
 	// Selalu dari ID terkecil, supaya dua petugas tidak saling menunggu tanpa akhir.
 	sort( $id );
-	// Di luar transaksi, karena pembacaan pertama di dalamnya membekukan apa yang
-	// terlihat, padahal di sana kita butuh data sesudah kuncinya didapat.
 	$awal = array_combine( $id, array_map( __NAMESPACE__ . '\\ambil', $id ) );
 	if ( in_array( null, $awal, true ) ) {
 		throw new Gagal( __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
 	}
-	return Database\transaksi(
-		static function () use ( $awal, $status, $kerja ): array {
-			$unit = array_map( 'intval', array_column( $awal, 'unit_id' ) );
-			sort( $unit );
-			array_walk( $unit, static fn( int $satu ) => Unit\kunci( $satu ) );
-			// Semuanya dikunci dulu, baru ada yang dikerjakan.
-			$terkunci = array();
-			foreach ( $awal as $satu => $semula ) {
-				$terkunci[ $satu ]               = Database\kunci_baris( 'pinjaman', $satu, __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
-				$terkunci[ $satu ]->nomor        = $semula->nomor;
-				$terkunci[ $satu ]->pengajuan_id = $semula->pengajuan_id;
+	return $awal;
+}
+
+/**
+ * Isi urus_banyak() tanpa transaksinya. Transaksi tidak bisa bersarang, sedangkan alat dan
+ * barang habis pakai harus tersimpan bersama.
+ *
+ * @param array<int, object> $awal Hasil baca_awal().
+ */
+function urus_terkunci( array $awal, string|array $status, callable $kerja ): array {
+	$unit = array_map( 'intval', array_column( $awal, 'unit_id' ) );
+	sort( $unit );
+	array_walk( $unit, static fn( int $satu ) => Unit\kunci( $satu ) );
+	// Semuanya dikunci dulu, baru ada yang dikerjakan.
+	$terkunci = array();
+	foreach ( $awal as $satu => $semula ) {
+		$terkunci[ $satu ]               = Database\kunci_baris( 'pinjaman', $satu, __( 'Pinjaman tidak ditemukan.', 'pikat-pinjam-alat' ) );
+		$terkunci[ $satu ]->nomor        = $semula->nomor;
+		$terkunci[ $satu ]->pengajuan_id = $semula->pengajuan_id;
+	}
+	$hasil = array();
+	foreach ( $terkunci as $satu => $pinjaman ) {
+		try {
+			if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
+				throw new Gagal( pesan_sudah_diproses() );
 			}
-			$hasil = array();
-			foreach ( $terkunci as $satu => $pinjaman ) {
-				try {
-					if ( ! in_array( $pinjaman->status, (array) $status, true ) ) {
-						throw new Gagal( pesan_sudah_diproses() );
-					}
-					$hasil[ $satu ] = $kerja( $pinjaman );
-				} catch ( Gagal $e ) {
-					// Kalau unitnya banyak, petugas perlu tahu yang mana.
-					throw 1 === count( $terkunci ) ? $e : new Gagal( $pinjaman->nomor . ': ' . $e->getMessage(), $e->getCode() );
-				}
-			}
-			return $hasil;
+			$hasil[ $satu ] = $kerja( $pinjaman );
+		} catch ( Gagal $e ) {
+			// Kalau unitnya banyak, petugas perlu tahu yang mana.
+			throw 1 === count( $terkunci ) ? $e : new Gagal( $pinjaman->nomor . ': ' . $e->getMessage(), $e->getCode() );
 		}
-	);
+	}
+	return $hasil;
 }
 
 /** Menyebut status asalnya, supaya tombol yang tertekan dua kali tidak berefek dua kali. */

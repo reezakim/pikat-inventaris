@@ -436,12 +436,18 @@ function struktur(): array {
  */
 function transaksi( callable $kerja ): mixed {
 	global $wpdb;
+	static $berjalan = false;
+	// START TRANSACTION kedua langsung menyimpan yang pertama, jadi ini selalu salah kode, bukan salah isian.
+	if ( $berjalan ) {
+		throw new \LogicException( 'Transaksi tidak bisa dibuka di dalam transaksi lain.' );
+	}
 	if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 		throw gagal_simpan();
 	}
 	// Sesudah START TRANSACTION, karena sebelum itu menyambung ulang masih aman.
 	$sambung_ulang           = $wpdb->reconnect_retries;
 	$wpdb->reconnect_retries = 0;
+	$berjalan                = true;
 	try {
 		$hasil = $kerja();
 		if ( false === $wpdb->query( 'COMMIT' ) ) {
@@ -452,6 +458,7 @@ function transaksi( callable $kerja ): mixed {
 		$wpdb->query( 'ROLLBACK' );
 		throw $e;
 	} finally {
+		$berjalan                = false;
 		$wpdb->reconnect_retries = $sambung_ulang;
 	}
 }

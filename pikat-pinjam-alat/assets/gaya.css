@@ -552,6 +552,20 @@ main.pikat-dalam:has(.pikat-keranjang) {
 	margin: 0;
 }
 
+/* Isian jumlah dengan satuan di sampingnya, misalnya meter. */
+.pikat-bersatuan {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	overflow-wrap: anywhere;
+}
+
+.pikat-dipilih a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}
+
 /* Gambar barang */
 .pikat-gambar {
 	display: grid;
@@ -945,7 +959,8 @@ input[type="radio"] {
 		grid-template-columns: 1fr 1fr;
 	}
 
-	.pikat-baris > .pikat-angka-kecil {
+	.pikat-baris > .pikat-angka-kecil,
+	.pikat-baris > .pikat-bersatuan {
 		grid-column: 2;
 	}
 

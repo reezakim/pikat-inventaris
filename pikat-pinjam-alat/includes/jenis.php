@@ -88,9 +88,17 @@ function katalog( string $golongan, string $cari = '', int $kategori_id = 0 ): a
 	);
 }
 
-/** Batas milik jenisnya sendiri mengalahkan batas umum (J-5). */
-function batas_orang( object $jenis ): int {
-	return $jenis->maks_per_orang ? (int) $jenis->maks_per_orang : Pengaturan\batas_per_jenis();
+/**
+ * Batas milik jenisnya sendiri mengalahkan batas umum (J-5). Batas umum hanya untuk alat,
+ * karena 5 unit wajar dan 5 meter tidak (S-7).
+ *
+ * @return int|null Kosong berarti tidak dibatasi.
+ */
+function batas_orang( object $jenis ): ?int {
+	if ( $jenis->maks_per_orang ) {
+		return (int) $jenis->maks_per_orang;
+	}
+	return habis_pakai( $jenis ) ? null : Pengaturan\batas_per_jenis();
 }
 
 /**

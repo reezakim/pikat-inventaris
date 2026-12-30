@@ -638,20 +638,35 @@ function alamat_pengajuan( int $id ): string {
 	return alamat( 'meja', array( 'tampil' => 'pengajuan', 'id' => $id ) );
 }
 
+/**
+ * @param array $isian ID => teks dari isian jumlah. 0 boleh, kosong tidak.
+ * @return array<int, int>
+ */
+function jumlah_kiriman( array $isian ): array {
+	$hasil = array();
+	foreach ( $isian as $id => $teks ) {
+		$hasil[ (int) $id ] = Stok\jumlah_sah( $teks, '', 0 );
+	}
+	return $hasil;
+}
+
 function tangani_setujui(): void {
 	pastikan_boleh( 'pikat_setujui' );
 	$id    = kiriman_angka( 'id' );
 	$isian = array(
 		'unit'    => daftar_id( kiriman_daftar( 'unit' ) ),
 		'tenggat' => kiriman_teks( 'tenggat' ),
+		'beri'    => array_map( 'Pikat\\Teks\\bersihkan', kiriman_daftar( 'beri' ) ),
 	);
 
 	selesaikan(
 		'pikat_setujui',
 		static function () use ( $id, $isian ): string {
-			Pengajuan\setujui( $id, $isian['unit'], $isian['tenggat'] );
-			/* translators: %d: jumlah unit. */
-			return sprintf( __( 'Disetujui. %d unit disiapkan dan terkunci sampai diambil.', 'pikat-pinjam-alat' ), count( $isian['unit'] ) );
+			Pengajuan\setujui( $id, $isian['unit'], $isian['tenggat'], jumlah_kiriman( $isian['beri'] ) );
+			return $isian['unit']
+				/* translators: %d: jumlah unit. */
+				? sprintf( __( 'Disetujui. %d unit disiapkan dan terkunci sampai diambil.', 'pikat-pinjam-alat' ), count( $isian['unit'] ) )
+				: __( 'Disetujui. Barangnya dijanjikan sampai diambil, dan stoknya baru berkurang saat diserahkan.', 'pikat-pinjam-alat' );
 		},
 		alamat_pengajuan( $id ),
 		alamat_pengajuan( $id ),
@@ -683,7 +698,11 @@ function tangani_serahkan_siap(): void {
 		'pinjaman'    => daftar_id( kiriman_daftar( 'pinjaman' ) ),
 		'kelengkapan' => array(),
 		'tenggat'     => kiriman_teks( 'tenggat' ),
+		'ambil'       => array(),
 	);
+	foreach ( kiriman_daftar( 'ambil' ) as $isi_id => $per_stok ) {
+		$isian['ambil'][ (int) $isi_id ] = array_map( 'Pikat\\Teks\\bersihkan', is_array( $per_stok ) ? $per_stok : array() );
+	}
 	$dibawa = array();
 	foreach ( $isian['pinjaman'] as $satu ) {
 		$unit_id                          = (int) ( Pinjaman\ambil( $satu )->unit_id ?? 0 );
@@ -694,15 +713,33 @@ function tangani_serahkan_siap(): void {
 	selesaikan(
 		'pikat_serahkan_siap',
 		static function () use ( $id, $dibawa, $isian ): string {
-			Pengajuan\serahkan( $id, $dibawa, $isian['tenggat'] );
-			$semua = array_map( 'Pikat\\Pinjaman\\ambil', array_keys( $dibawa ) );
-			/* translators: 1: daftar nomor unit, 2: nama peminjam, 3: tenggat. */
-			return sprintf( __( '%1$s diserahkan ke %2$s sampai %3$s.', 'pikat-pinjam-alat' ), implode( ', ', array_column( $semua, 'nomor' ) ), $semua[0]->peminjam_nama, Waktu\tampil_kalimat( $semua[0]->tenggat ) );
+			$diambil = array_map( __NAMESPACE__ . '\\jumlah_kiriman', $isian['ambil'] );
+			Pengajuan\serahkan( $id, $dibawa, $isian['tenggat'], $diambil );
+			return kalimat_diserahkan( $id, array_keys( $dibawa ), array_filter( array_map( 'array_sum', $diambil ) ) );
 		},
 		alamat( 'meja' ),
 		alamat_pengajuan( $id ),
 		$isian
 	);
+}
+
+/**
+ * @param int[]           $pinjaman Yang baru diserahkan.
+ * @param array<int, int> $habis    ID isi => jumlah yang baru diserahkan.
+ */
+function kalimat_diserahkan( int $id, array $pinjaman, array $habis ): string {
+	$pengajuan = Pengajuan\ambil( $id );
+	$barang    = Pengajuan\ringkas_isi( array_filter( $pengajuan->isi, static fn( $b ) => isset( $habis[ (int) $b->id ] ) ), 'jumlah_diserahkan' );
+	if ( ! $pinjaman ) {
+		/* translators: 1: misalnya 20 meter Kabel UTP, 2: nama peminjam. */
+		return sprintf( __( '%1$s diserahkan ke %2$s.', 'pikat-pinjam-alat' ), $barang, $pengajuan->peminjam_nama );
+	}
+	$semua = array_map( 'Pikat\\Pinjaman\\ambil', $pinjaman );
+	/* translators: 1: daftar nomor unit, 2: nama peminjam, 3: tenggat. */
+	$kalimat = sprintf( __( '%1$s diserahkan ke %2$s sampai %3$s.', 'pikat-pinjam-alat' ), implode( ', ', array_column( $semua, 'nomor' ) ), $semua[0]->peminjam_nama, Waktu\tampil_kalimat( $semua[0]->tenggat ) );
+	// Terpisah dari kalimat tenggatnya, karena yang ini tidak kembali.
+	/* translators: %s: misalnya 20 meter Kabel UTP. */
+	return $barang ? $kalimat . ' ' . sprintf( __( 'Juga diserahkan: %s.', 'pikat-pinjam-alat' ), $barang ) : $kalimat;
 }
 
 function tangani_lepas(): void {
@@ -714,7 +751,7 @@ function tangani_lepas(): void {
 		'pikat_lepas',
 		static function () use ( $id, $isian ): string {
 			Pengajuan\lepas( $id, $isian['alasan'] );
-			return __( 'Unit yang belum diambil sudah dilepas dan tersedia lagi.', 'pikat-pinjam-alat' );
+			return __( 'Yang belum diambil sudah dilepas dan tersedia lagi.', 'pikat-pinjam-alat' );
 		},
 		alamat( 'meja' ),
 		alamat_pengajuan( $id ),

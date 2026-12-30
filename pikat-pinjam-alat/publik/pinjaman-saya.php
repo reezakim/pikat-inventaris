@@ -14,6 +14,7 @@ use Pikat\Pendaftaran;
 use Pikat\Penerimaan;
 use Pikat\Pengajuan;
 use Pikat\Status;
+use Pikat\Stok;
 use Pikat\TambahWaktu;
 use Pikat\Waktu;
 
@@ -22,7 +23,9 @@ defined( 'ABSPATH' ) || exit;
 /** Angka di menu: yang masih berjalan, termasuk yang tinggal menunggu petugas. */
 function jumlah_urusan(): int {
 	$orang = Akun\peminjam_sekarang();
-	return $orang ? Pengajuan\jumlah_menunggu( (int) $orang->id ) + Peminjam\jumlah_berjalan( (int) $orang->id ) : 0;
+	return $orang
+		? Pengajuan\jumlah_menunggu( (int) $orang->id ) + Peminjam\jumlah_berjalan( (int) $orang->id ) + count( Pengajuan\habis_pakai_siap( (int) $orang->id ) )
+		: 0;
 }
 
 function halaman_pinjaman_saya(): void {
@@ -46,10 +49,14 @@ function halaman_pinjaman_saya(): void {
 	$belum     = array_filter( $berjalan, static fn( $p ) => 'diterima' === $p->status ) ? Penerimaan\semua_belum_beres() : array();
 	$lampau    = array_udiff( $riwayat, $berjalan, static fn( $a, $b ) => (int) $a->id <=> (int) $b->id );
 	$ditutup   = array_filter( $pengajuan, static fn( $p ) => in_array( $p->status, array( 'ditolak', 'dibatalkan' ), true ) );
+	// Habis pakai tidak punya pinjaman, jadi dibaca dari isi pengajuannya. Yang diberi 0 sudah disebut di pengajuannya.
+	$habis     = array_filter( array_merge( array(), ...array_column( $pengajuan, 'isi' ) ), static fn( $b ) => Pengajuan\habis_pakai( $b ) && (int) $b->jumlah_disetujui > 0 );
+	$siap      = array_filter( $habis, 'Pikat\\Pengajuan\\belum_diambil' );
+	$berisi    = Stok\berisi( array_map( 'intval', array_column( $siap, 'jenis_id' ) ) );
 	// Yang dikabulkan penuh sudah terlihat dari unitnya. Yang sebagian perlu disebut (J-7).
 	$dipakai   = array_map( 'intval', array_column( $berjalan, 'pengajuan_isi_id' ) );
 	foreach ( array_filter( $pengajuan, __NAMESPACE__ . '\\disetujui_sebagian' ) as $satu ) {
-		if ( array_intersect( array_map( 'intval', array_column( $satu->isi, 'id' ) ), $dipakai ) ) {
+		if ( array_filter( $satu->isi, 'Pikat\\Pengajuan\\belum_diambil' ) || array_intersect( array_map( 'intval', array_column( $satu->isi, 'id' ) ), $dipakai ) ) {
 			$menunggu[] = $satu;
 		} else {
 			$ditutup[] = $satu;
@@ -68,17 +75,22 @@ function halaman_pinjaman_saya(): void {
 			array_walk( $menunggu, __NAMESPACE__ . '\\baris_pengajuan' );
 			echo '</ul>';
 		}
-		if ( $berjalan ) {
+		if ( $berjalan || $siap ) {
 			$minta = TambahWaktu\terakhir_milik( (int) $orang->id );
 			buka_bagian_saya( __( 'Sedang berjalan', 'pikat-pinjam-alat' ) );
+			foreach ( $siap as $isi ) {
+				baris_habis_pakai( $isi, array_column( $berisi[ (int) $isi->jenis_id ] ?? array(), 'tempat' ) );
+			}
 			foreach ( $berjalan as $pinjaman ) {
 				baris_pinjaman_saya( $pinjaman, $belum[ (int) $pinjaman->id ] ?? array(), $minta[ (int) $pinjaman->id ] ?? null );
 			}
 			echo '</ul>';
 		}
-		if ( $lampau || $ditutup ) {
+		$selesai = array_diff_key( $habis, $siap );
+		if ( $lampau || $ditutup || $selesai ) {
 			buka_bagian_saya( __( 'Sudah lewat', 'pikat-pinjam-alat' ) );
 			array_walk( $ditutup, __NAMESPACE__ . '\\baris_pengajuan' );
+			array_walk( $selesai, static fn( $isi ) => baris_habis_pakai( $isi, array() ) );
 			foreach ( $lampau as $pinjaman ) {
 				baris_pinjaman_saya( $pinjaman, array() );
 			}
@@ -93,6 +105,38 @@ function buka_bagian_saya( string $judul ): void {
 	echo '<h2>' . esc_html( $judul ) . '</h2><ul class="pikat-daftar">';
 }
 
+/** @param string[] $tempat Nama tempat yang masih ada stoknya. Saldonya tidak ditampilkan ke peminjam. */
+function baris_habis_pakai( object $isi, array $tempat ): void {
+	?>
+	<li class="pikat-baris pikat-polos">
+		<div>
+			<p><strong><?php echo esc_html( $isi->nama_jenis ); ?></strong></p>
+			<p><?php echo esc_html( kalimat_habis_pakai( $isi, $tempat ) ); ?></p>
+		</div>
+	</li>
+	<?php
+}
+
+/** Tidak pernah menyebut waktu kembali, karena memang tidak kembali (S-5). */
+function kalimat_habis_pakai( object $isi, array $tempat ): string {
+	$disetujui = Pengajuan\ringkas_isi( array( $isi ), 'jumlah_disetujui' );
+	if ( (int) $isi->jumlah_diserahkan ) {
+		/* translators: %s: misalnya 20 meter Kabel UTP. */
+		return sprintf( __( 'Diterima %s.', 'pikat-pinjam-alat' ), Pengajuan\ringkas_isi( array( $isi ), 'jumlah_diserahkan' ) );
+	}
+	if ( ! Pengajuan\belum_diambil( $isi ) ) {
+		/* translators: %s: misalnya 20 meter Kabel UTP. */
+		return sprintf( __( '%s. Dibatalkan petugas.', 'pikat-pinjam-alat' ), $disetujui );
+	}
+	if ( ! $tempat ) {
+		/* translators: %s: misalnya 20 meter Kabel UTP. */
+		return sprintf( __( 'Sudah disetujui %s. Hubungi petugas sebelum mengambilnya.', 'pikat-pinjam-alat' ), $disetujui );
+	}
+	sort( $tempat );
+	/* translators: 1: misalnya 20 meter Kabel UTP, 2: nama tempat. */
+	return sprintf( __( 'Sudah disetujui %1$s. Ambil di %2$s.', 'pikat-pinjam-alat' ), $disetujui, implode( __( ' atau ', 'pikat-pinjam-alat' ), $tempat ) );
+}
+
 function baris_pengajuan( object $pengajuan ): void {
 	$menunggu = 'menunggu' === $pengajuan->status;
 	?>
@@ -103,7 +147,7 @@ function baris_pengajuan( object $pengajuan ): void {
 			<p class="pikat-redup">
 				<?php
 				echo esc_html(
-					'disetujui' === $pengajuan->status
+					'disetujui' === $pengajuan->status || null === $pengajuan->tenggat_diminta
 						// Tenggatnya bisa sudah diubah petugas, dan yang berlaku tertulis di tiap unit.
 						/* translators: %s: keperluan. */
 						? sprintf( __( 'Untuk %s.', 'pikat-pinjam-alat' ), $pengajuan->keperluan )
@@ -126,20 +170,14 @@ function baris_pengajuan( object $pengajuan ): void {
 
 function disetujui_sebagian( object $pengajuan ): bool {
 	return 'disetujui' === $pengajuan->status
-		&& array_sum( array_column( $pengajuan->isi, 'jumlah_disetujui' ) ) < array_sum( array_column( $pengajuan->isi, 'jumlah_diminta' ) );
-}
-
-/** Misalnya "2 dari 3 Router". */
-function kalimat_diberikan( object $isi ): string {
-	/* translators: 1: jumlah disetujui, 2: jumlah diminta, 3: nama jenis. */
-	return sprintf( __( '%1$d dari %2$d %3$s', 'pikat-pinjam-alat' ), $isi->jumlah_disetujui, $isi->jumlah_diminta, $isi->nama_jenis );
+		&& array_filter( $pengajuan->isi, static fn( $b ) => (int) $b->jumlah_disetujui < (int) $b->jumlah_diminta );
 }
 
 function kalimat_pengajuan( object $pengajuan ): string {
 	return match ( $pengajuan->status ) {
 		'menunggu'   => __( 'Menunggu keputusan petugas.', 'pikat-pinjam-alat' ),
 		/* translators: %s: misalnya 2 dari 3 Router. */
-		'disetujui'  => sprintf( __( 'Disetujui %s.', 'pikat-pinjam-alat' ), implode( ', ', array_map( __NAMESPACE__ . '\\kalimat_diberikan', $pengajuan->isi ) ) ),
+		'disetujui'  => sprintf( __( 'Disetujui %s.', 'pikat-pinjam-alat' ), implode( ', ', array_map( 'Pikat\\Pengajuan\\kalimat_diberikan', $pengajuan->isi ) ) ),
 		/* translators: %s: alasan dari petugas. */
 		'ditolak'    => sprintf( __( 'Ditolak: %s', 'pikat-pinjam-alat' ), $pengajuan->alasan ),
 		'dibatalkan' => __( 'Kamu batalkan.', 'pikat-pinjam-alat' ),

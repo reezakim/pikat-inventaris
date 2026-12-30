@@ -12,6 +12,8 @@ use Pikat\Penahanan;
 use Pikat\Pendaftaran;
 use Pikat\Peminjam;
 use Pikat\Pengajuan;
+use Pikat\Stok;
+use Pikat\Teks;
 use Pikat\Waktu;
 
 defined( 'ABSPATH' ) || exit;
@@ -62,7 +64,20 @@ function pilihan_alamat(): array {
 
 /** Yang boleh dipilih di halaman. Aturan sebenarnya, termasuk yang sudah dipegang, ada di Pengajuan\ajukan(). */
 function batas_pilih( object $jenis, object $orang ): int {
+	if ( Jenis\habis_pakai( $jenis ) ) {
+		return 'khusus' === $orang->golongan ? Stok\JUMLAH_MAKSIMAL : Jenis\batas_orang( $jenis ) ?? Stok\JUMLAH_MAKSIMAL;
+	}
 	return 'khusus' === $orang->golongan ? Pengajuan\UNIT_SEKALIGUS : min( Pengajuan\UNIT_SEKALIGUS, Jenis\batas_orang( $jenis ) );
+}
+
+/** Yang dihitung terhadap batas 20 hanya alatnya (S-7). */
+function alat_dipilih( array $semua, array $pilihan ): int {
+	return array_sum( array_diff_key( $pilihan, array_column( array_filter( $semua, 'Pikat\\Jenis\\habis_pakai' ), null, 'id' ) ) );
+}
+
+/** Satu jenis habis pakai dihitung satu barang, sama seperti Pengajuan\jumlah_barang(). */
+function barang_dipilih( array $semua, array $pilihan ): int {
+	return alat_dipilih( $semua, $pilihan ) + count( array_intersect_key( $pilihan, array_column( array_filter( $semua, 'Pikat\\Jenis\\habis_pakai' ), null, 'id' ) ) );
 }
 
 /** @param array $sebab Hasil Penahanan\sebab() atau sebab_belum_diterima(). Selama ada isinya, tombol Pinjam tidak tampil. */
@@ -87,16 +102,17 @@ function tampilkan_katalog( object $orang, array $semua, array $pilihan, array $
 	} elseif ( ! $daftar ) {
 		Admin\daftar_kosong( __( 'Tidak ada barang yang cocok.', 'pikat-pinjam-alat' ), alamat_katalog( $pilihan ), __( 'Tampilkan semua', 'pikat-pinjam-alat' ) );
 	} else {
+		$penuh = alat_dipilih( $semua, $pilihan ) >= Pengajuan\UNIT_SEKALIGUS;
 		echo '<ul class="pikat-kisi">';
 		foreach ( $daftar as $jenis ) {
-			kartu_barang( $jenis, $orang, $hitungan[ (int) $jenis->id ] ?? array( 'tersedia' => 0, 'kembali' => null ), $pilihan, $saringan, ! $sebab );
+			kartu_barang( $jenis, $orang, $hitungan[ (int) $jenis->id ] ?? array( 'tersedia' => 0, 'kembali' => null ), $pilihan, $saringan, ! $sebab, $penuh );
 		}
 		echo '</ul>';
 	}
 	if ( $pilihan ) {
 		?>
 		<div class="pikat-keranjang">
-			<span><?php /* translators: %s: jumlah barang, sudah tebal. */ printf( esc_html__( '%s dipilih', 'pikat-pinjam-alat' ), '<strong>' . esc_html( sprintf( /* translators: %d: jumlah barang. */ __( '%d barang', 'pikat-pinjam-alat' ), array_sum( $pilihan ) ) ) . '</strong>' ); ?></span>
+			<span><?php /* translators: %s: jumlah barang, sudah tebal. */ printf( esc_html__( '%s dipilih', 'pikat-pinjam-alat' ), '<strong>' . esc_html( sprintf( /* translators: %d: jumlah barang. */ __( '%d barang', 'pikat-pinjam-alat' ), barang_dipilih( $semua, $pilihan ) ) ) . '</strong>' ); ?></span>
 			<?php Admin\tombol( alamat_katalog( $pilihan, array( 'tampil' => 'ajukan' ) ), __( 'Isi pengajuan', 'pikat-pinjam-alat' ) ); ?>
 		</div>
 		<?php
@@ -139,8 +155,12 @@ function tampilkan_cari_katalog( array $semua, array $pilihan, string $cari, int
 	Admin\tutup_form();
 }
 
-/** @param array $hitungan Lihat Jenis\hitungan(). Tidak memuat nama siapa pun (J-4). */
-function kartu_barang( object $jenis, object $orang, array $hitungan, array $pilihan, array $saringan, bool $bisa ): void {
+/**
+ * @param array $hitungan Lihat Jenis\hitungan(). Tidak memuat nama siapa pun (J-4), dan tanda
+ *                        menipisnya tidak ditampilkan ke peminjam.
+ * @param bool  $penuh    Alat yang dipilih sudah sebanyak batas satu pengajuan.
+ */
+function kartu_barang( object $jenis, object $orang, array $hitungan, array $pilihan, array $saringan, bool $bisa, bool $penuh ): void {
 	$id      = (int) $jenis->id;
 	$dipilih = $pilihan[ $id ] ?? 0;
 	?>
@@ -149,17 +169,19 @@ function kartu_barang( object $jenis, object $orang, array $hitungan, array $pil
 		<h2><?php echo esc_html( $jenis->nama ); ?></h2>
 		<p class="pikat-redup"><?php echo esc_html( (string) $jenis->merek ); ?></p>
 		<?php if ( $hitungan['tersedia'] ) : ?>
-		<p class="pikat-ada"><?php /* translators: %d: jumlah unit. */ echo esc_html( sprintf( __( 'Tersedia %d', 'pikat-pinjam-alat' ), $hitungan['tersedia'] ) ); ?></p>
+		<p class="pikat-ada"><?php /* translators: %s: jumlah, beserta satuannya untuk barang habis pakai. */ echo esc_html( sprintf( __( 'Tersedia %s', 'pikat-pinjam-alat' ), Teks\jumlah( $hitungan['tersedia'], $hitungan['satuan'] ?? null ) ) ); ?></p>
 		<?php else : ?>
 		<p><?php esc_html_e( 'Sedang habis', 'pikat-pinjam-alat' ); ?></p>
-			<?php if ( $hitungan['kembali'] ) : ?>
+			<?php if ( ! empty( $hitungan['kembali'] ) ) : ?>
 		<p class="pikat-redup"><?php /* translators: %s: perkiraan waktu kembali. */ echo esc_html( sprintf( __( 'Kembali %s', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $hitungan['kembali'] ) ) ); ?></p>
 			<?php endif; ?>
 		<?php endif; ?>
 		<?php
 		$alamat = static fn( int $jumlah ) => alamat_katalog( array_filter( array( $id => $jumlah ) + $pilihan ), $saringan ) . '#pikat-barang-' . $id;
-		if ( $dipilih ) {
-			$tambah = $dipilih < batas_pilih( $jenis, $orang ) && array_sum( $pilihan ) < Pengajuan\UNIT_SEKALIGUS;
+		if ( Jenis\habis_pakai( $jenis ) ) {
+			tombol_ambil( $jenis, (bool) $dipilih, $bisa && $hitungan['tersedia'], $alamat );
+		} elseif ( $dipilih ) {
+			$tambah = $dipilih < batas_pilih( $jenis, $orang ) && ! $penuh;
 			echo '<div class="pikat-langkah">';
 			/* translators: %s: nama jenis. */
 			printf( '<a class="pikat-tombol" href="%s" aria-label="%s">&minus;</a>', esc_url( $alamat( $dipilih - 1 ) ), esc_attr( sprintf( __( 'Kurangi %s', 'pikat-pinjam-alat' ), $jenis->nama ) ) );
@@ -171,7 +193,7 @@ function kartu_barang( object $jenis, object $orang, array $hitungan, array $pil
 				echo '<span class="pikat-redup">' . esc_html__( 'Paling banyak', 'pikat-pinjam-alat' ) . '</span>';
 			}
 			echo '</div>';
-		} elseif ( $bisa && $hitungan['tersedia'] && array_sum( $pilihan ) < Pengajuan\UNIT_SEKALIGUS ) {
+		} elseif ( $bisa && $hitungan['tersedia'] && ! $penuh ) {
 			/* translators: %s: nama jenis. */
 			printf( '<a class="pikat-tombol pikat-utama" href="%s" aria-label="%s">%s</a>', esc_url( $alamat( 1 ) ), esc_attr( sprintf( __( 'Pinjam %s', 'pikat-pinjam-alat' ), $jenis->nama ) ), esc_html__( 'Pinjam', 'pikat-pinjam-alat' ) );
 		}
@@ -180,8 +202,21 @@ function kartu_barang( object $jenis, object $orang, array $hitungan, array $pil
 	<?php
 }
 
+/** Tanpa tombol tambah dan kurang. Jumlahnya diketik di Isi pengajuan, supaya 30 meter tidak perlu ditekan 30 kali. */
+function tombol_ambil( object $jenis, bool $dipilih, bool $bisa, callable $alamat ): void {
+	if ( $dipilih ) {
+		echo '<div class="pikat-langkah pikat-dipilih"><strong>' . esc_html__( 'Dipilih', 'pikat-pinjam-alat' ) . '</strong> ';
+		/* translators: %s: nama jenis. */
+		printf( '<a href="%s" aria-label="%s">%s</a></div>', esc_url( $alamat( 0 ) ), esc_attr( sprintf( __( 'Batalkan %s', 'pikat-pinjam-alat' ), $jenis->nama ) ), esc_html__( 'Batalkan', 'pikat-pinjam-alat' ) );
+	} elseif ( $bisa ) {
+		/* translators: %s: nama jenis. */
+		printf( '<a class="pikat-tombol pikat-utama" href="%s" aria-label="%s">%s</a>', esc_url( $alamat( 1 ) ), esc_attr( sprintf( __( 'Ambil %s', 'pikat-pinjam-alat' ), $jenis->nama ) ), esc_html__( 'Ambil', 'pikat-pinjam-alat' ) );
+	}
+}
+
 function tampilkan_form_ajukan( object $orang, array $semua, array $pilihan ): void {
 	$lama = Admin\isian_lama( 'pikat_ajukan' );
+	$alat = alat_dipilih( $semua, $pilihan ) > 0;
 	?>
 	<div class="pikat-halaman">
 		<h1><?php esc_html_e( 'Isi pengajuan', 'pikat-pinjam-alat' ); ?></h1>
@@ -195,24 +230,29 @@ function tampilkan_form_ajukan( object $orang, array $semua, array $pilihan ): v
 						continue;
 					}
 					$batas = batas_pilih( $jenis, $orang );
+					$habis = Jenis\habis_pakai( $jenis );
+					// Angka sebesar ini hanya batas teknis, jadi tidak perlu dibaca peminjam.
+					$bebas = Stok\JUMLAH_MAKSIMAL === $batas;
 					?>
 				<li class="pikat-baris">
 					<?php gambar_jenis( $jenis ); ?>
-					<label for="pikat-jumlah-<?php echo (int) $jenis->id; ?>"><strong><?php echo esc_html( $jenis->nama ); ?></strong><br><span class="pikat-redup"><?php /* translators: %d: jumlah unit. */ echo esc_html( sprintf( __( 'Paling banyak %d', 'pikat-pinjam-alat' ), $batas ) ); ?></span></label>
-					<input type="number" class="pikat-angka-kecil" id="pikat-jumlah-<?php echo (int) $jenis->id; ?>" name="jumlah[<?php echo (int) $jenis->id; ?>]" min="0" max="<?php echo (int) $batas; ?>" required value="<?php echo (int) $pilihan[ (int) $jenis->id ]; ?>">
+					<label for="pikat-jumlah-<?php echo (int) $jenis->id; ?>"><strong><?php echo esc_html( $jenis->nama ); ?></strong><?php if ( ! $bebas ) : ?><br><span class="pikat-redup"><?php /* translators: %s: jumlah, beserta satuannya untuk barang habis pakai. */ echo esc_html( sprintf( __( 'Paling banyak %s', 'pikat-pinjam-alat' ), Teks\jumlah( $batas, $jenis->satuan ) ) ); ?></span><?php endif; ?></label>
+					<span class="pikat-bersatuan"><input type="number" class="pikat-angka-kecil" id="pikat-jumlah-<?php echo (int) $jenis->id; ?>" name="jumlah[<?php echo (int) $jenis->id; ?>]" min="0" max="<?php echo (int) $batas; ?>" required value="<?php echo (int) $pilihan[ (int) $jenis->id ]; ?>"><?php echo $habis ? ' ' . esc_html( $jenis->satuan ) : ''; ?></span>
 				</li>
 				<?php endforeach; ?>
 			</ul>
-			<p class="pikat-redup"><?php esc_html_e( 'Isi 0 kalau barangnya tidak jadi dipinjam.', 'pikat-pinjam-alat' ); ?></p>
+			<p class="pikat-redup"><?php esc_html_e( 'Isi 0 kalau barangnya tidak jadi diminta.', 'pikat-pinjam-alat' ); ?></p>
 			<div class="pikat-isi">
 				<label for="pikat-keperluan"><?php esc_html_e( 'Keperluan', 'pikat-pinjam-alat' ); ?></label>
 				<input type="text" id="pikat-keperluan" name="keperluan" maxlength="255" required value="<?php echo esc_attr( $lama['keperluan'] ?? '' ); ?>">
 			</div>
+			<?php if ( $alat ) : ?>
 			<div class="pikat-isi">
 				<label for="pikat-tenggat"><?php esc_html_e( 'Dikembalikan paling lambat', 'pikat-pinjam-alat' ); ?></label>
 				<input type="datetime-local" id="pikat-tenggat" name="tenggat" required value="<?php echo esc_attr( $lama['tenggat'] ?? '' ); ?>">
 				<?php Admin\keterangan_zona(); ?>
 			</div>
+			<?php endif; ?>
 			<button type="submit" class="pikat-tombol pikat-utama"><?php esc_html_e( 'Kirim pengajuan', 'pikat-pinjam-alat' ); ?></button>
 		<?php Admin\tutup_form(); ?>
 	</div>

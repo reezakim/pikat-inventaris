@@ -13,6 +13,7 @@ use Pikat\Akun;
 use Pikat\Gagal;
 use Pikat\Pendaftaran;
 use Pikat\Pengajuan;
+use Pikat\Stok;
 use Pikat\TambahWaktu;
 use Pikat\Teks;
 
@@ -70,7 +71,8 @@ function jumlah_per_jenis( mixed $kiriman ): array {
 
 function tangani_ajukan(): void {
 	Admin\pastikan_boleh( 'pikat_ajukan', 'pikat_ajukan' );
-	$jumlah = jumlah_per_jenis( Admin\kiriman_daftar( 'jumlah' ) );
+	$mentah = Admin\kiriman_daftar( 'jumlah' );
+	$jumlah = jumlah_per_jenis( $mentah );
 	$isian  = array(
 		'keperluan' => Admin\kiriman_teks( 'keperluan' ),
 		'tenggat'   => Admin\kiriman_teks( 'tenggat' ),
@@ -78,7 +80,11 @@ function tangani_ajukan(): void {
 
 	Admin\selesaikan(
 		'pikat_ajukan',
-		static function () use ( $jumlah, $isian ): string {
+		static function () use ( $mentah, $jumlah, $isian ): string {
+			foreach ( array_filter( $mentah, static fn( $n ) => is_string( $n ) && '' !== trim( $n ) ) as $teks ) {
+				// Angka yang dibaca jumlah_per_jenis() sudah dibulatkan, jadi "1.5" harus ditolak dari teksnya.
+				Stok\jumlah_sah( $teks, '', 0 );
+			}
 			Pengajuan\ajukan( peminjam_pengirim(), $isian + array( 'jumlah' => $jumlah ) );
 			return __( 'Pengajuan terkirim. Tunggu keputusan petugas di sini.', 'pikat-pinjam-alat' );
 		},

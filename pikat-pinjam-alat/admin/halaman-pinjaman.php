@@ -64,13 +64,19 @@ function tampilkan_daftar_pinjaman(): void {
 	$semua    = Pinjaman\yang_diurus();
 	$menunggu = Pengajuan\menunggu();
 	$minta    = TambahWaktu\menunggu();
-	$hitungan = array_filter( array( 'menunggu' => count( $menunggu ), 'tambah_waktu' => count( $minta ) ) + Pinjaman\hitungan( $semua ) );
+	$habis    = array_column( Pengajuan\menunggu_diambil(), null, 'id' );
+	$unit     = Pinjaman\hitungan( $semua );
+	// Yang hanya berisi habis pakai tidak punya unit, jadi dihitung satu untuk tiap pengajuan.
+	$tanpa_unit         = count( array_diff_key( $habis, array_flip( array_filter( array_column( Pinjaman\saring( $semua, 'disiapkan' ), 'pengajuan_id' ) ) ) ) );
+	$unit['disiapkan'] += $tanpa_unit;
+	$hitungan = array_filter( array( 'menunggu' => count( $menunggu ), 'tambah_waktu' => count( $minta ) ) + $unit );
 	$saring   = kata_alamat( 'saring' );
 	$saring   = isset( $hitungan[ $saring ] ) ? $saring : '';
 	$cari     = teks_alamat( 'cari' );
 	$daftar   = Pinjaman\saring( $semua, $saring, $cari );
 	$diminta  = in_array( $saring, array( '', 'menunggu' ), true ) ? Pengajuan\cari( $menunggu, $cari ) : array();
 	$minta    = in_array( $saring, array( '', 'tambah_waktu' ), true ) ? TambahWaktu\cari( $minta, $cari ) : array();
+	$siap     = in_array( $saring, array( '', 'disiapkan' ), true ) ? pengajuan_siap( $semua, $daftar, $habis, $cari ) : array();
 	?>
 	<div class="pikat-judul">
 		<h1><?php esc_html_e( 'Meja petugas', 'pikat-pinjam-alat' ); ?></h1>
@@ -78,14 +84,14 @@ function tampilkan_daftar_pinjaman(): void {
 	</div>
 	<?php
 	tampilkan_pesan();
-	if ( ! $semua && ! $menunggu ) {
+	if ( ! $semua && ! $menunggu && ! $habis ) {
 		daftar_kosong( __( 'Tidak ada alat yang sedang dibawa atau perlu dirapikan.', 'pikat-pinjam-alat' ), alamat( 'meja', array( 'tampil' => 'serahkan' ) ), __( 'Serahkan alat', 'pikat-pinjam-alat' ) );
 		return;
 	}
 
 	// Pinjaman yang minta tambah waktu sudah terhitung di Sedang dibawa.
 	/* translators: %d: jumlah unit. */
-	$pilihan = array( '' => sprintf( __( 'Semua (%d)', 'pikat-pinjam-alat' ), count( $semua ) + count( $menunggu ) ) );
+	$pilihan = array( '' => sprintf( __( 'Semua (%d)', 'pikat-pinjam-alat' ), count( $semua ) + count( $menunggu ) + $tanpa_unit ) );
 	foreach ( $hitungan as $kode => $jumlah ) {
 		$nama             = match ( $kode ) {
 			'menunggu'     => Pengajuan\nama_status( $kode ),
@@ -98,11 +104,40 @@ function tampilkan_daftar_pinjaman(): void {
 	tampilkan_saringan( 'meja', $pilihan, $saring );
 	kotak_cari( 'meja', $saring, $cari, __( 'Unit atau peminjam', 'pikat-pinjam-alat' ) );
 	echo '</div>';
-	if ( ! $daftar && ! $diminta && ! $minta ) {
+	if ( ! $daftar && ! $diminta && ! $minta && ! $siap ) {
 		daftar_kosong( __( 'Tidak ada yang cocok.', 'pikat-pinjam-alat' ), alamat( 'meja' ), __( 'Tampilkan semua', 'pikat-pinjam-alat' ) );
 		return;
 	}
-	tampilkan_meja( $daftar, $diminta, $minta );
+	tampilkan_meja( $daftar, $diminta, $minta, $siap );
+}
+
+/**
+ * Satu baris untuk tiap pengajuan yang siap diambil, supaya alat dan habis pakainya tidak terpisah.
+ *
+ * @param object[] $semua  Hasil Pinjaman\yang_diurus().
+ * @param object[] $daftar Yang lolos saringan dan pencarian.
+ * @param object[] $habis  ID pengajuan => hasil Pengajuan\menunggu_diambil().
+ * @return array<int, array{unit: object[], pengajuan: ?object}>
+ */
+function pengajuan_siap( array $semua, array $daftar, array $habis, string $cari ): array {
+	$kelompok = static function ( array $unit ): array {
+		$hasil = array();
+		foreach ( Pinjaman\saring( $unit, 'disiapkan' ) as $satu ) {
+			$hasil[ (int) $satu->pengajuan_id ][] = $satu;
+		}
+		return $hasil;
+	};
+	$lengkap  = $kelompok( $semua );
+	$cocok    = $kelompok( $daftar );
+	$hasil    = array();
+	foreach ( $cocok as $id => $unit ) {
+		// Yang tercampur ditampilkan utuh, walaupun yang cocok dengan pencarian hanya sebagian.
+		$hasil[ $id ] = array( 'unit' => isset( $habis[ $id ] ) ? $lengkap[ $id ] : $unit, 'pengajuan' => $habis[ $id ] ?? null );
+	}
+	foreach ( Pengajuan\cari( $habis, $cari ) as $id => $pengajuan ) {
+		$hasil[ $id ] ??= array( 'unit' => $lengkap[ $id ] ?? array(), 'pengajuan' => $pengajuan );
+	}
+	return $hasil;
 }
 
 /**
@@ -110,17 +145,14 @@ function tampilkan_daftar_pinjaman(): void {
  *
  * @param object[] $diminta Pengajuan yang menunggu keputusan.
  * @param object[] $minta   Permintaan tambah waktu yang menunggu keputusan.
+ * @param array    $siap    Hasil pengajuan_siap().
  */
-function tampilkan_meja( array $daftar, array $diminta, array $minta ): void {
+function tampilkan_meja( array $daftar, array $diminta, array $minta, array $siap ): void {
 	$kelompok = array();
 	foreach ( $daftar as $unit ) {
 		$kelompok[ $unit->kode ][] = $unit;
 	}
 	$bahan   = bahan_meja( $kelompok );
-	$siap    = array();
-	foreach ( $kelompok['disiapkan'] ?? array() as $unit ) {
-		$siap[ (int) $unit->pengajuan_id ][] = $unit;
-	}
 	$bagian  = array_intersect_key(
 		array(
 			'terlambat' => __( 'Terlambat', 'pikat-pinjam-alat' ),
@@ -158,7 +190,7 @@ function tampilkan_meja( array $daftar, array $diminta, array $minta ): void {
 				<h2><?php echo esc_html( sprintf( '%s (%d)', Pengajuan\nama_status( 'siap' ), count( $siap ) ) ); ?></h2>
 				<?php
 				foreach ( $siap as $milik ) {
-					baris_siap( $milik, $bahan );
+					baris_siap( $milik['unit'], $milik['pengajuan'], $bahan );
 				}
 				?>
 			</section>
@@ -216,11 +248,19 @@ function baris_menunggu( object $pengajuan, array $bahan ): void {
 		<div>
 			<p><strong><?php echo esc_html( $pengajuan->peminjam_nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( (string) $pengajuan->peminjam_kelompok ); ?></span></p>
 			<p><?php echo esc_html( Pengajuan\ringkas_isi( $pengajuan->isi ) ); ?></p>
-			<p class="pikat-redup"><?php /* translators: 1: keperluan, 2: tenggat. */ echo esc_html( sprintf( __( 'Untuk %1$s, kembali %2$s', 'pikat-pinjam-alat' ), $pengajuan->keperluan, Waktu\tampil_kalimat( $pengajuan->tenggat_diminta ) ) ); ?></p>
+			<p class="pikat-redup"><?php echo esc_html( kalimat_keperluan( $pengajuan ) ); ?></p>
 		</div>
 		<?php tombol( alamat( 'meja', array( 'tampil' => 'pengajuan', 'id' => $pengajuan->id ) ), __( 'Tinjau', 'pikat-pinjam-alat' ), true ); ?>
 	</div>
 	<?php
+}
+
+function kalimat_keperluan( object $pengajuan ): string {
+	return null === $pengajuan->tenggat_diminta
+		/* translators: %s: keperluan. */
+		? sprintf( __( 'Untuk %s', 'pikat-pinjam-alat' ), $pengajuan->keperluan )
+		/* translators: 1: keperluan, 2: tenggat. */
+		: sprintf( __( 'Untuk %1$s, kembali %2$s', 'pikat-pinjam-alat' ), $pengajuan->keperluan, Waktu\tampil_kalimat( $pengajuan->tenggat_diminta ) );
 }
 
 function baris_tambah_waktu( object $waktu, array $bahan ): void {
@@ -237,23 +277,35 @@ function baris_tambah_waktu( object $waktu, array $bahan ): void {
 	<?php
 }
 
-/** @param object[] $milik Unit yang disiapkan untuk satu pengajuan, diserahkan bersama. */
-function baris_siap( array $milik, array $bahan ): void {
-	$unit  = $milik[0];
+/**
+ * @param object[]    $milik     Unit yang disiapkan untuk satu pengajuan, diserahkan bersama. Kosong kalau hanya habis pakai.
+ * @param object|null $pengajuan Terisi kalau ada habis pakai yang belum diambil.
+ */
+function baris_siap( array $milik, ?object $pengajuan, array $bahan ): void {
+	$unit  = $milik[0] ?? null;
+	$orang = $unit ?? $pengajuan;
+	$habis = $pengajuan ? array_values( array_filter( $pengajuan->isi, 'Pikat\\Pengajuan\\belum_diambil' ) ) : array();
 	$nomor = array();
 	foreach ( $milik as $satu ) {
 		$nomor[ $satu->nama ][] = $satu->nomor;
 	}
 	$barang = array_map( static fn( $nama, $daftar ) => $nama . ' ' . implode( ', ', $daftar ), array_keys( $nomor ), $nomor );
+	if ( $habis ) {
+		$barang[] = Pengajuan\ringkas_isi( $habis, 'jumlah_disetujui' );
+	}
 	?>
 	<div class="pikat-baris">
-		<?php gambar_unit( $unit, $bahan['jenis'] ); ?>
+		<?php gambar_unit( $unit ?? (object) array( 'jenis_id' => $habis[0]->jenis_id, 'nama' => $habis[0]->nama_jenis ), $bahan['jenis'] ); ?>
 		<div>
-			<p><strong><?php echo esc_html( $unit->peminjam_nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( (string) $unit->peminjam_kelompok ); ?></span></p>
+			<p><strong><?php echo esc_html( $orang->peminjam_nama ); ?></strong> <span class="pikat-redup"><?php echo esc_html( (string) $orang->peminjam_kelompok ); ?></span></p>
 			<p><?php echo esc_html( implode( '; ', $barang ) ); ?></p>
+			<?php if ( $unit ) : ?>
 			<p class="pikat-redup"><?php /* translators: %s: tenggat. */ echo esc_html( sprintf( $unit->tenggat <= Waktu\sekarang() ? __( 'Tenggat %s sudah lewat, isi yang baru saat diserahkan', 'pikat-pinjam-alat' ) : __( 'Kembali %s', 'pikat-pinjam-alat' ), Waktu\tampil_kalimat( $unit->tenggat ) ) ); ?></p>
+			<?php else : ?>
+			<p class="pikat-redup"><?php echo esc_html( kalimat_keperluan( $pengajuan ) ); ?></p>
+			<?php endif; ?>
 		</div>
-		<?php tombol( alamat( 'meja', array( 'tampil' => 'pengajuan', 'id' => $unit->pengajuan_id ) ), __( 'Serahkan', 'pikat-pinjam-alat' ), true ); ?>
+		<?php tombol( alamat( 'meja', array( 'tampil' => 'pengajuan', 'id' => $unit->pengajuan_id ?? $pengajuan->id ) ), __( 'Serahkan', 'pikat-pinjam-alat' ), true ); ?>
 	</div>
 	<?php
 }
