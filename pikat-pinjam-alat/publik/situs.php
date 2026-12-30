@@ -19,7 +19,7 @@ require_once __DIR__ . '/foto-kasus.php';
 require_once __DIR__ . '/lembar.php';
 
 /** Isian alamat yang ikut dibawa melewati form masuk. */
-const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal', 'mulai', 'sampai', 'tempat', 'bentuk' );
+const ISIAN_ALAMAT = array( 'tampil', 'id', 'saring', 'cari', 'jenis_id', 'dari', 'kategori', 'status', 'hal', 'mulai', 'sampai', 'tempat', 'bentuk', 'petugas', 'aksi' );
 
 /**
  * Izin null berarti terbuka tanpa login. Kembaran berarti petugas sudah melihat isinya di
@@ -71,15 +71,17 @@ function daftar_bagian(): array {
 		),
 		// Setelah pantau, supaya halaman pertama Penanggung jawab tetap Pinjaman.
 		'kerusakan' => array(
-			'judul' => __( 'Kerusakan', 'pikat-pinjam-alat' ),
-			'izin'  => 'pikat_pantau',
-			'isi'   => 'Pikat\\Admin\\halaman_kerusakan',
-			'angka' => 'Pikat\\Kasus\\jumlah_terbuka',
+			'judul'          => __( 'Kerusakan', 'pikat-pinjam-alat' ),
+			'izin'           => 'pikat_pantau',
+			'isi'            => 'Pikat\\Admin\\halaman_kerusakan',
+			'angka'          => 'Pikat\\Kasus\\jumlah_terbuka',
+			'khusus_petugas' => Admin\KASUS_PETUGAS,
 		),
 		'laporan' => array(
-			'judul' => __( 'Laporan', 'pikat-pinjam-alat' ),
-			'izin'  => 'pikat_pantau',
-			'isi'   => 'Pikat\\Admin\\halaman_laporan',
+			'judul'          => __( 'Laporan', 'pikat-pinjam-alat' ),
+			'izin'           => 'pikat_pantau',
+			'isi'            => 'Pikat\\Admin\\halaman_laporan',
+			'khusus_petugas' => Admin\LAPORAN_PETUGAS,
 		),
 		'katalog' => array(
 			'judul' => __( 'Barang', 'pikat-pinjam-alat' ),
@@ -123,12 +125,17 @@ function bagian_sekarang(): string {
 
 /** Dicek di server untuk setiap bagian (H-7). Menyembunyikan menunya saja tidak cukup. */
 function keadaan( string $bagian ): string {
-	$izin = daftar_bagian()[ $bagian ]['izin'];
+	$satu = daftar_bagian()[ $bagian ];
+	$izin = $satu['izin'];
 	if ( null === $izin ) {
 		return 'boleh';
 	}
 	if ( ! is_user_logged_in() ) {
 		return 'masuk';
+	}
+	// Sebagian tampilan di bagian yang boleh dipantau tetap hanya untuk petugas.
+	if ( in_array( Admin\kata_alamat( 'tampil' ), $satu['khusus_petugas'] ?? array(), true ) && ! current_user_can( 'pikat_kelola' ) ) {
+		return 'ditolak';
 	}
 	return current_user_can( $izin ) ? 'boleh' : 'ditolak';
 }

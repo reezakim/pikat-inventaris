@@ -5,19 +5,14 @@
 
 namespace Pikat\Admin;
 
-use Pikat\Publik;
 
 defined( 'ABSPATH' ) || exit;
 
-/** Yang hanya untuk petugas. Penanggung jawab ditolak walaupun mengetik alamatnya sendiri. */
-const LAPORAN_PETUGAS = array( 'impor', 'pratinjau' );
+/** Yang hanya untuk petugas. Dicek Publik\keadaan(), jadi Penanggung jawab ditolak walaupun mengetik alamatnya sendiri. */
+const LAPORAN_PETUGAS = array( 'impor', 'pratinjau', 'log' );
 
 function halaman_laporan(): void {
 	$tampil = kata_alamat( 'tampil' );
-	if ( in_array( $tampil, LAPORAN_PETUGAS, true ) && ! current_user_can( 'pikat_kelola' ) ) {
-		Publik\tampilkan_ditolak();
-		return;
-	}
 	switch ( $tampil ) {
 		case 'ekspor':
 			tampilkan_form_ekspor();
@@ -27,6 +22,9 @@ function halaman_laporan(): void {
 			break;
 		case 'pratinjau':
 			tampilkan_pratinjau( angka_alamat( 'id' ) );
+			break;
+		case 'log':
+			tampilkan_log();
 			break;
 		case 'cetak':
 			tampilkan_form_cetak();
@@ -47,6 +45,7 @@ function buka_laporan( string $aktif ): void {
 		'impor'  => __( 'Impor', 'pikat-pinjam-alat' ),
 		'ekspor' => __( 'Ekspor', 'pikat-pinjam-alat' ),
 		'cetak'  => __( 'Cetak', 'pikat-pinjam-alat' ),
+		'log'    => __( 'Log', 'pikat-pinjam-alat' ),
 	);
 	if ( ! current_user_can( 'pikat_kelola' ) ) {
 		$bagian = array_diff_key( $bagian, array_flip( LAPORAN_PETUGAS ) );

@@ -6,8 +6,10 @@
  * dan mendaftar dengan nama pengguna yang sama (P-3). Untuk stok: mengeluarkan sisa terakhir
  * (S-3), menjanjikan sisa yang sama (S-8), menyerahkan pengajuan yang sama (S-9), dan menambah
  * stok ke tempat yang belum punya baris (S-1). Untuk kerusakan: melaporkan unit yang sama (M-1),
- * mengisi tempat foto terakhir (M-5), dan menutup kasus yang sama dengan hasil berbeda (M-3). Terakhir, enam pemeriksa tenggat
- * berjalan bersamaan dan setiap pinjaman hanya boleh dikirimi satu email (N-3).
+ * mengisi tempat foto terakhir (M-5), dan menutup kasus yang sama dengan hasil berbeda (M-3).
+ * Untuk impor: menyimpan pratinjau yang sama, dan mengimpor berkas yang sama dari enam pratinjau (L-10).
+ * Terakhir, enam pemeriksa tenggat berjalan bersamaan dan setiap pinjaman hanya boleh dikirimi
+ * satu email (N-3).
  *
  * Jalankan dari folder plugin-pikat:
  * docker compose run --rm cli wp eval-file wp-content/plugins/pikat-pinjam-alat/tests/balapan.php
@@ -23,6 +25,7 @@ use Pikat\Database;
 use Pikat\Email;
 use Pikat\Jenis;
 use Pikat\Gagal;
+use Pikat\Impor;
 use Pikat\Kasus;
 use Pikat\Pemeriksa;
 use Pikat\Peminjam;
@@ -61,6 +64,8 @@ const LOMBA = array(
 	'lapor'    => 'sudah punya laporan kerusakan yang masih terbuka',
 	'foto'     => 'paling banyak 3 foto',
 	'tutup'    => 'sudah ditutup',
+	'simpan'   => 'Pratinjaunya tidak ditemukan',
+	'impor'    => 'Datanya berubah sejak pratinjau',
 );
 
 /** Lomba yang semua pesertanya harus berhasil. */
@@ -188,6 +193,93 @@ function cara_tutup( int $ke ): string {
 /** Tiga petugas menutup dengan diperbaiki, tiga lainnya tidak diperbaiki (M-3). */
 function tutup( int $ronde, int $ke ): void {
 	Kasus\tutup( RONDE + $ronde, cara_tutup( $ke ), 'Petugas ' . $ke );
+}
+
+/** Isi satu berkas impor. Semuanya baru di setiap ronde: kategori, tempat, jenis, unit, dan kasusnya. */
+const UNIT_IMPOR = 20;
+
+function berkas_impor( string $lomba, int $ronde ): string {
+	$baris = array( 'nomor,jenis,tempat,kategori,kelengkapan,kerusakan' );
+	for ( $i = 1; $i <= UNIT_IMPOR; $i++ ) {
+		$baris[] = "$lomba-$ronde-$i,Jenis $lomba $ronde,Tempat $lomba $ronde,Kategori $lomba $ronde,1 Adaptor," . ( 1 === $i ? 'Retak' : '' );
+	}
+	return implode( "\n", $baris );
+}
+
+/** Pratinjaunya disiapkan pemimpin sebelum lomba, satu akun untuk tiap ronde atau tiap petugas. */
+function pemilik_impor( string $lomba, int $ronde, int $ke ): int {
+	return 'simpan' === $lomba ? 9000 + $ronde : 9100 + $ronde * 10 + $ke;
+}
+
+/**
+ * Memakai nomor akun yang tidak ada di situs ini. wp_set_current_user() mengubah akun seperti itu jadi 0,
+ * padahal tiap pratinjau harus punya pemilik sendiri, dan lomba ini tidak boleh menambah akun sungguhan.
+ */
+function jadi_akun( int $user_id ): void {
+	$orang                   = new \WP_User();
+	$orang->ID               = $user_id;
+	$GLOBALS['current_user'] = $orang;
+}
+
+function simpan_impor( string $lomba, int $ronde, int $ke ): void {
+	global $wpdb;
+	$semula = get_current_user_id();
+	$milik  = pemilik_impor( $lomba, $ronde, $ke );
+	jadi_akun( $milik );
+	// Yang dilihat sama dengan yang disiapkan, jadi sidiknya dihitung sebelum ada yang menyimpan.
+	list( $id, $sidik ) = explode( '|', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT isi FROM %i WHERE pemilik = %d', PREFIX . 'pikat_sidik', $milik ) ) );
+	try {
+		Impor\simpan( (int) $id, $sidik );
+	} finally {
+		wp_set_current_user( $semula );
+	}
+}
+
+/** Satu petugas menekan Simpan enam kali untuk pratinjau yang sama (L-10). */
+function simpan( int $ronde, int $ke ): void {
+	simpan_impor( 'simpan', $ronde, $ke );
+}
+
+/** Enam petugas mengimpor berkas yang sama, masing-masing dengan pratinjaunya sendiri (L-10). */
+function impor( int $ronde, int $ke ): void {
+	simpan_impor( 'impor', $ronde, $ke );
+}
+
+function siapkan_impor(): void {
+	global $wpdb;
+	$wpdb->query( $wpdb->prepare( 'CREATE TABLE %i ( pemilik bigint PRIMARY KEY, isi varchar(191) )', PREFIX . 'pikat_sidik' ) );
+	$semula = get_current_user_id();
+	for ( $ronde = 1; $ronde <= RONDE; $ronde++ ) {
+		foreach ( array( 'simpan' => 1, 'impor' => PETUGAS ) as $lomba => $banyak ) {
+			for ( $ke = 1; $ke <= $banyak; $ke++ ) {
+				$milik = pemilik_impor( $lomba, $ronde, $ke );
+				jadi_akun( $milik );
+				$id = Impor\unggah( 'barang', berkas_impor( $lomba, $ronde ) );
+				$wpdb->insert( PREFIX . 'pikat_sidik', array( 'pemilik' => $milik, 'isi' => $id . '|' . Impor\sidik( Impor\periksa( 'barang', Impor\milik( $id )->baris ) ) ) );
+			}
+		}
+	}
+	wp_set_current_user( $semula );
+}
+
+/** @return string[] Yang tidak sesuai setelah lomba impor. */
+function periksa_impor(): array {
+	global $wpdb;
+	$salah = array();
+	foreach ( array( 'simpan' => 0, 'impor' => PETUGAS - 1 ) as $lomba => $sisa ) {
+		for ( $ronde = 1; $ronde <= RONDE; $ronde++ ) {
+			$pola  = "$lomba-$ronde-%";
+			$nyata = array_map(
+				'intval',
+				$wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(*), COUNT( DISTINCT nomor ), COUNT( DISTINCT jenis_id ), COUNT( DISTINCT tempat_asal_id ), SUM( kondisi = %s ), ( SELECT COUNT(*) FROM %i k JOIN %i v ON v.id = k.unit_id WHERE v.nomor LIKE %s ), ( SELECT COUNT(*) FROM %i WHERE user_id BETWEEN %d AND %d ) FROM %i WHERE nomor LIKE %s', 'rusak', Database\tabel( 'kasus' ), Database\tabel( 'unit' ), $pola, Database\tabel( 'impor' ), pemilik_impor( $lomba, $ronde, 1 ), pemilik_impor( $lomba, $ronde, 'simpan' === $lomba ? 1 : PETUGAS ), Database\tabel( 'unit' ), $pola ), ARRAY_N )
+			);
+			$harus = array( UNIT_IMPOR, UNIT_IMPOR, 1, 1, 1, 1, $sisa );
+			if ( $harus !== $nyata ) {
+				$salah[] = "$lomba ronde $ronde: harusnya " . wp_json_encode( $harus ) . ', ternyata ' . wp_json_encode( $nyata );
+			}
+		}
+	}
+	return $salah;
 }
 
 function tambah_foto_contoh( int $kasus_id ): void {
@@ -346,6 +438,7 @@ function siapkan(): void {
 	}
 	siapkan_stok();
 	siapkan_kasus();
+	siapkan_impor();
 }
 
 function siapkan_kasus(): void {
@@ -481,7 +574,7 @@ function pimpin(): void {
 	if ( TERLAMBAT !== $surat ) {
 		\WP_CLI::error( 'Setiap pinjaman harusnya dikirimi tepat satu email.' );
 	}
-	$salah = array_merge( periksa_stok(), periksa_kasus() );
+	$salah = array_merge( periksa_stok(), periksa_kasus(), periksa_impor() );
 	if ( $salah ) {
 		\WP_CLI::log( implode( "\n", $salah ) );
 		$beres = false;
@@ -493,7 +586,7 @@ function pimpin(): void {
 	if ( ! $beres || $harapan !== $nyata ) {
 		\WP_CLI::error( 'Jumlah barisnya harusnya ' . implode( ', ', $harapan ) . '. Ternyata ' . implode( ', ', $nyata ) . '.' );
 	}
-	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun, stok tidak pernah keluar atau dijanjikan dua kali, dan setiap laporan kerusakan hanya dibuka dan ditutup sekali.' );
+	\WP_CLI::success( 'Setiap unit hanya keluar atau disiapkan sekali, batas per orang tidak terlewati, setiap yang terlambat dikirimi satu email, setiap pendaftaran hanya menghasilkan satu peminjam dan satu akun, stok tidak pernah keluar atau dijanjikan dua kali, setiap laporan kerusakan hanya dibuka dan ditutup sekali, dan setiap berkas impor hanya tersimpan sekali.' );
 }
 
 $GLOBALS['wpdb']->prefix = PREFIX;

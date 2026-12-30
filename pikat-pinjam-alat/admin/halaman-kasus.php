@@ -12,7 +12,6 @@ namespace Pikat\Admin;
 use Pikat\Email;
 use Pikat\Kasus;
 use Pikat\Peminjam;
-use Pikat\Publik;
 use Pikat\Unit;
 use Pikat\Waktu;
 
@@ -21,13 +20,12 @@ defined( 'ABSPATH' ) || exit;
 /** Ringkasan kerusakan di daftar. */
 const HURUF_RINGKASAN = 140;
 
+/** Yang hanya untuk petugas. Dicek Publik\keadaan(). */
+const KASUS_PETUGAS = array( 'lapor', 'diperbaiki', 'tidak-diperbaiki', 'hapus-foto' );
+
 function halaman_kerusakan(): void {
 	$tampil = kata_alamat( 'tampil' );
 	$id     = angka_alamat( 'id' );
-	if ( in_array( $tampil, array( 'lapor', 'diperbaiki', 'tidak-diperbaiki', 'hapus-foto' ), true ) && ! current_user_can( 'pikat_kelola' ) ) {
-		Publik\tampilkan_ditolak();
-		return;
-	}
 	switch ( $tampil ) {
 		case 'lihat':
 			tampilkan_kasus( $id );
